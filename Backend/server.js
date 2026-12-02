@@ -1,44 +1,46 @@
-const express = require('express');
-const http = require('http');
-const { Server } = require('socket.io');
-const cors = require('cors');
+const dns = require("dns");
+dns.setServers(["8.8.8.8", "8.8.4.4"]);
+require("dotenv").config();
+
+const express = require("express");
+const mongoose = require("mongoose");
+const http = require("http");
+const { Server } = require("socket.io");
+const cors = require("cors");
+
+const authRoutes = require("./routes/auth");
+const roomRoutes = require("./routes/rooms");
+const initializeSocket = require("./socket");
 
 const app = express();
+
 app.use(cors());
+app.use(express.json());
+
+app.use("/api/auth", authRoutes);
+app.use("/api/rooms", roomRoutes);
+
+mongoose.connect(process.env.MONGO_URL)
+  .then(() => console.log("MongoDB connected successfully"))
+  .catch((err) => console.error("MongoDB connection error:", err));
 
 const server = http.createServer(app);
+
 const io = new Server(server, {
   cors: {
-    origin: ["http://localhost:5173", "http://localhost:5174", "http://localhost:3000"],
+    origin: [
+      "http://localhost:5173",
+      "http://localhost:5174",
+      "http://localhost:3000"
+    ],
     methods: ["GET", "POST"]
   }
 });
 
-io.on('connection', (socket) => {
-  console.log('⚡ A user connected:', socket.id);
+initializeSocket(io);
 
-  // Relay drawing events
-  socket.on('draw', (data) => {
-    socket.broadcast.emit('draw', data);
-  });
+const PORT = process.env.PORT || 5000;
 
-  // Relay clear canvas event
-  socket.on('clear-canvas', () => {
-    socket.broadcast.emit('clear-canvas');
-  });
-
-  // Relay real-time cursor positions
-  socket.on('cursor-move', (data) => {
-    socket.broadcast.emit('cursor-move', { id: socket.id, ...data });
-  });
-
-  socket.on('disconnect', () => {
-    console.log('❌ A user disconnected:', socket.id);
-    socket.broadcast.emit('user-disconnected', { id: socket.id });
-  });
-});
-
-const PORT = 5000;
 server.listen(PORT, () => {
-  console.log(`🚀 Server running on http://localhost:${PORT}`);
-});
+  console.log(`Server running on http://localhost:${PORT}`);
+});
