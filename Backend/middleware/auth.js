@@ -22,7 +22,7 @@ module.exports = async (req, res, next) => {
     }
 
     next();
-  } catch {
+  } catch (error) {
     return res.status(401).json({ message: "Invalid token" });
   }
 };
