@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 const express = require('express');
 const bcrypt = require('bcryptjs');
 const User = require('../models/User');
@@ -45,3 +46,12 @@ router.post('/register', async (req, res) => {
 });
 
 module.exports = router;
+=======
+const r = require("express").Router();
+const { register, login } = require("../controllers/authController");
+const auth = require("../middleware/auth");
+r.post("/register", register);
+r.post("/login", login);
+r.get("/me", auth, (req, res) => res.json(req.user));
+module.exports = r;
+>>>>>>> origin/staging
