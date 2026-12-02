@@ -1,11 +1,21 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BrowserRouter, Routes, Route } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import './index.css'
+import './styles.css'
 import App from './App.jsx'
 import Login from './pages/Login.jsx'
-import { AuthProvider } from './AuthContext.jsx'
-import './styles.css'
+import Dashboard from './pages/Dashboard.jsx'
+import Board from './pages/Board.jsx'
+import JoinLink from './pages/JoinLink.jsx'
+import { AuthProvider, useAuth } from './AuthContext.jsx'
+
+function RequireAuth({ children }) {
+  const { token } = useAuth()
+  const location = useLocation()
+  if (!token) return <Navigate to="/login" state={{ from: location.pathname }} replace />
+  return children
+}
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
@@ -13,7 +23,10 @@ createRoot(document.getElementById('root')).render(
       <AuthProvider>
         <Routes>
           <Route path="/login" element={<Login />} />
-          <Route path="/" element={<App />} />
+          <Route path="/" element={<RequireAuth><Dashboard /></RequireAuth>} />
+          <Route path="/board/:id" element={<RequireAuth><Board /></RequireAuth>} />
+          <Route path="/join/:code" element={<RequireAuth><JoinLink /></RequireAuth>} />
+          <Route path="/whiteboard" element={<App />} />
         </Routes>
       </AuthProvider>
     </BrowserRouter>
