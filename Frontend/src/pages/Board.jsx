@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { io } from "socket.io-client";
 import { api, API } from "../api";
@@ -7,12 +7,23 @@ import { W, H, NOTE_W, NOTE_H, NOTE_COLORS, renderAll, exportPng, colorFor } fro
 import Toolbar from "../components/Toolbar";
 import Note from "../components/Note";
 import SharePanel from "../components/SharePanel";
+import BoardMenu from "../components/BoardMenu";
+import useTheme from "../useTheme";
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
+// Zoom is relative to "fit": 1 means the whole W x H area fits the window.
+const MIN_ZOOM = 0.25;
+const MAX_ZOOM = 8;
+// Where the board sits on screen: screen = world * s + (x, y)
+const camera = (view, box) => {
+  const s = (Math.min(box.w / W, box.h / H) || 1) * view.zoom;
+  return { s, x: box.w / 2 - view.cx * s, y: box.h / 2 - view.cy * s, zoom: view.zoom };
+};
+
 export default function Board() {
   const { id } = useParams();
-  const { user, token } = useAuth();
+  const { user, token, logout } = useAuth();
 
   const [room, setRoom] = useState(null);
   const [role, setRole] = useState(null);
@@ -22,11 +33,17 @@ export default function Board() {
   const [status, setStatus] = useState("connecting");
   const [error, setError] = useState("");
   const [tool, setTool] = useState("pen");
-  const [color, setColor] = useState("#1e1e1e");
-  const [size, setSize] = useState(4);
+  const [color, setColor] = useState("#000000");
+  const [size, setSize] = useState(5);
   const [textBox, _setTextBox] = useState(null);
   const [focusNote, setFocusNote] = useState(null);
   const [panel, setPanel] = useState(false);
+  const [dash, setDash] = useState("solid");
+  const [fill, setFill] = useState("none");
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [theme, setTheme] = useTheme();
+  const [toast, setToast] = useState("");
+  const fileInputRef = useRef(null);
   const [, bump] = useState(0);
 
   const canEdit = role === "owner" || role === "editor";
@@ -47,6 +64,17 @@ export default function Board() {
   const sentPoints = useRef(0);
   const textRef = useRef(null);
   const latest = useRef({});
+  const wrapRef = useRef(null);
+  const viewRef = useRef({ zoom: 1, cx: W / 2, cy: H / 2 });   // my own zoom/pan, not shared
+  const boxRef = useRef({ w: 0, h: 0 });
+  const panRef = useRef(null);       // mouse drag that is moving the view
+  const touchesRef = useRef(new Map());
+  const pinchRef = useRef(false);
+  const tapRef = useRef(null);       // pointer that will place a text box or note
+  const spaceRef = useRef(false);
+  const overRef = useRef(false);
+  const [cam, setCam] = useState(() => camera({ zoom: 1, cx: W / 2, cy: H / 2 }, { w: W, h: H }));
+  const [spaceDown, setSpaceDown] = useState(false);
 
   const setTextBox = (v) => { textRef.current = v; _setTextBox(v); };
 
@@ -61,7 +89,9 @@ export default function Board() {
         ...pendingRef.current,
         mineRef.current,
       ].filter(Boolean);
-      renderAll(c.getContext("2d"), elementsRef.current, previews);
+      const v = camera(viewRef.current, boxRef.current);
+      const dpr = window.devicePixelRatio || 1;
+      renderAll(c.getContext("2d"), elementsRef.current, previews, { s: v.s * dpr, x: v.x * dpr, y: v.y * dpr });
     });
   }, []);
 
@@ -73,6 +103,100 @@ export default function Board() {
   }, [draw]);
 
   useEffect(() => { draw(); }, [room, draw]);
+
+  // ---------- zoom + pan ----------
+  const applyView = useCallback((next) => {
+    viewRef.current = {
+      zoom: clamp(next.zoom, MIN_ZOOM, MAX_ZOOM),
+      cx: clamp(next.cx, -W, 2 * W),
+      cy: clamp(next.cy, -H, 2 * H),
+    };
+    setCam(camera(viewRef.current, boxRef.current));
+    draw();
+  }, [draw]);
+
+  // zoom while keeping the point under (px, py) still; defaults to the screen centre
+  const zoomAt = useCallback((factor, px, py) => {
+    const v = viewRef.current, box = boxRef.current, c = camera(v, box);
+    const sx = px ?? box.w / 2, sy = py ?? box.h / 2;
+    const zoom = clamp(v.zoom * factor, MIN_ZOOM, MAX_ZOOM);
+    const s = (c.s * zoom) / v.zoom;
+    applyView({ zoom, cx: (sx - c.x) / c.s + (box.w / 2 - sx) / s, cy: (sy - c.y) / c.s + (box.h / 2 - sy) / s });
+  }, [applyView]);
+
+  const panBy = useCallback((dx, dy) => {
+    const v = viewRef.current, { s } = camera(v, boxRef.current);
+    applyView({ ...v, cx: v.cx - dx / s, cy: v.cy - dy / s });
+  }, [applyView]);
+
+  const resetView = useCallback(() => applyView({ zoom: 1, cx: W / 2, cy: H / 2 }), [applyView]);
+
+  // keep the canvas at the window's real pixel size, so zoomed lines stay sharp
+  useLayoutEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const resize = () => {
+      const c = canvasRef.current;
+      if (!c) return;
+      const dpr = window.devicePixelRatio || 1;
+      boxRef.current = { w: el.clientWidth, h: el.clientHeight };
+      c.width = Math.round(el.clientWidth * dpr);
+      c.height = Math.round(el.clientHeight * dpr);
+      applyView(viewRef.current);
+    };
+    const ro = new ResizeObserver(resize);
+    ro.observe(el);
+    resize();
+    return () => ro.disconnect();
+  }, [applyView]);
+
+  // Ctrl/Cmd + wheel (or trackpad pinch) zooms, plain wheel scrolls the board
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const onWheel = (e) => {
+      e.preventDefault();
+      const unit = e.deltaMode === 1 ? 16 : 1;
+      const dx = e.deltaX * unit, dy = e.deltaY * unit;
+      if (e.ctrlKey || e.metaKey) {
+        const r = el.getBoundingClientRect();
+        zoomAt(Math.exp(-clamp(dy, -50, 50) * 0.005), e.clientX - r.left, e.clientY - r.top);
+      } else if (e.shiftKey && !dx) panBy(-dy, 0);
+      else panBy(-dx, -dy);
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [zoomAt, panBy]);
+
+  // Ctrl/Cmd +, -, 0 zoom the board; holding Space lets you drag it around
+  useEffect(() => {
+    const typing = (t) => /INPUT|TEXTAREA|SELECT/.test(t.tagName) || t.isContentEditable;
+    const onDownKey = (e) => {
+      if (e.ctrlKey || e.metaKey) {
+        if (e.key === "=" || e.key === "+") { e.preventDefault(); zoomAt(1.25); }
+        else if (e.key === "-") { e.preventDefault(); zoomAt(0.8); }
+        else if (e.key === "0") { e.preventDefault(); resetView(); }
+      } else if (e.code === "Space" && !typing(e.target) && overRef.current) {
+        e.preventDefault();
+        spaceRef.current = true;
+        setSpaceDown(true);
+      }
+    };
+    const release = () => { spaceRef.current = false; setSpaceDown(false); };
+    const onUpKey = (e) => {
+      if (e.code !== "Space" || !spaceRef.current) return;
+      e.preventDefault();
+      release();
+    };
+    window.addEventListener("keydown", onDownKey);
+    window.addEventListener("keyup", onUpKey);
+    window.addEventListener("blur", release);
+    return () => {
+      window.removeEventListener("keydown", onDownKey);
+      window.removeEventListener("keyup", onUpKey);
+      window.removeEventListener("blur", release);
+    };
+  }, [zoomAt, resetView]);
 
   // ---------- socket + initial load ----------
   useEffect(() => {
@@ -193,8 +317,8 @@ export default function Board() {
   // ---------- sticky notes ----------
   const createNote = async (x, y) => {
     const data = {
-      x: Math.round(clamp(x - NOTE_W / 2, 0, W - NOTE_W)),
-      y: Math.round(clamp(y - NOTE_H / 2, 0, H - NOTE_H)),
+      x: Math.round(x - NOTE_W / 2),
+      y: Math.round(y - NOTE_H / 2),
       text: "", color: NOTE_COLORS[0],
     };
     const el = await addEl("note", data);
@@ -220,13 +344,17 @@ export default function Board() {
   };
 
   // ---------- drawing ----------
-  const pt = (e) => {
-    const r = canvasRef.current.getBoundingClientRect();
-    return [
-      Math.round((((e.clientX - r.left) * W) / r.width) * 10) / 10,
-      Math.round((((e.clientY - r.top) * H) / r.height) * 10) / 10,
-    ];
+  const local = (e) => {
+    const r = wrapRef.current.getBoundingClientRect();
+    return [e.clientX - r.left, e.clientY - r.top];
   };
+  const pt = (e) => {              // screen -> board coordinates
+    const [sx, sy] = local(e);
+    const c = camera(viewRef.current, boxRef.current);
+    return [Math.round(((sx - c.x) / c.s) * 10) / 10, Math.round(((sy - c.y) / c.s) * 10) / 10];
+  };
+  // smallest movement worth recording; gets finer as you zoom in
+  const detail = (units) => units / Math.max(1, camera(viewRef.current, boxRef.current).s);
 
   const sendLive = (reset = false) => {
     const m = mineRef.current;
@@ -242,20 +370,46 @@ export default function Board() {
     } else emit("stroke:live", { reset, type: "shape", data: m.data });
   };
 
+  const cancelDrawing = () => {
+    tapRef.current = null;
+    if (!mineRef.current) return;
+    mineRef.current = null;
+    emit("stroke:live", { end: true });
+    draw();
+  };
+
   const onDown = (e) => {
+    if (e.pointerType === "touch") {
+      touchesRef.current.set(e.pointerId, local(e));
+      if (touchesRef.current.size > 1) {         // two fingers: zoom/pan, not draw
+        pinchRef.current = true;
+        cancelDrawing();
+        return;
+      }
+    }
+    if (e.button === 1 || (e.button === 0 && spaceRef.current)) {
+      e.preventDefault();
+      e.currentTarget.setPointerCapture(e.pointerId);
+      panRef.current = { id: e.pointerId, at: local(e) };
+      return;
+    }
     if (!canEdit || e.target.closest(".note, .text-input")) return;
     if (e.pointerType === "mouse" && e.button !== 0) return;
     const [x, y] = pt(e);
-    if (tool === "text") return;                 // handled on pointer up
-    if (tool === "note") { createNote(x, y); return; }
+    if (tool === "text" || tool === "note") { tapRef.current = e.pointerId; return; }   // placed on pointer up
     e.currentTarget.setPointerCapture(e.pointerId);
-    if (tool === "pen" || tool === "eraser") {
-      mineRef.current = {
-        type: "stroke",
-        data: { points: [[x, y]], color: tool === "eraser" ? "#ffffff" : color, size: tool === "eraser" ? size * 4 : size },
-      };
+    if (tool === "pen" || tool === "eraser" || tool === "marker") {
+      const data = { points: [[x, y]], color: tool === "eraser" ? "#ffffff" : color, size: tool === "eraser" ? size * 4 : size };
+      if (tool === "pen" && dash !== "solid") data.dash = dash;
+      if (tool === "marker") { data.size = Math.max(14, size * 3); data.alpha = 0.35; }
+      mineRef.current = { type: "stroke", data };
     } else {
-      mineRef.current = { type: "shape", data: { kind: tool, x1: x, y1: y, x2: x, y2: y, color, size } };
+      // an arrow is stored as a line with arrow: true, so the server only sees known kinds
+      const data = { kind: tool === "arrow" ? "line" : tool, x1: x, y1: y, x2: x, y2: y, color, size };
+      if (tool === "arrow") data.arrow = true;
+      if (dash !== "solid") data.dash = dash;
+      if (fill !== "none" && (tool === "rect" || tool === "ellipse")) data.fill = fill;
+      mineRef.current = { type: "shape", data };
     }
     sentPoints.current = 0;
     sendLive(true);
@@ -263,6 +417,28 @@ export default function Board() {
   };
 
   const onMove = (e) => {
+    const touches = touchesRef.current;
+    if (touches.has(e.pointerId)) {
+      const [a0, b0] = [...touches.values()];
+      touches.set(e.pointerId, local(e));
+      if (pinchRef.current) {
+        if (!b0) return;
+        const [a1, b1] = [...touches.values()];
+        const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+        const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) || 1;
+        const m0 = mid(a0, b0), m1 = mid(a1, b1);
+        panBy(m1[0] - m0[0], m1[1] - m0[1]);
+        zoomAt(dist(a1, b1) / dist(a0, b0), m1[0], m1[1]);
+        return;
+      }
+    }
+    const pan = panRef.current;
+    if (pan && pan.id === e.pointerId) {
+      const at = local(e);
+      panBy(at[0] - pan.at[0], at[1] - pan.at[1]);
+      pan.at = at;
+      return;
+    }
     const p = pt(e);
     const now = performance.now();
     if (now - lastCursor.current > 40) {
@@ -273,7 +449,7 @@ export default function Board() {
     if (!m) return;
     if (m.type === "stroke") {
       const last = m.data.points[m.data.points.length - 1];
-      if (Math.hypot(p[0] - last[0], p[1] - last[1]) < 1.5) return;
+      if (Math.hypot(p[0] - last[0], p[1] - last[1]) < detail(1.5)) return;
       m.data.points.push(p);
     } else { m.data.x2 = p[0]; m.data.y2 = p[1]; }
     draw();
@@ -289,16 +465,25 @@ export default function Board() {
   };
 
   const onUp = async (e) => {
-    if (tool === "text" && canEdit && e.type === "pointerup" && !e.target.closest(".note, .text-input")) {
+    touchesRef.current.delete(e.pointerId);
+    if (pinchRef.current) {
+      if (!touchesRef.current.size) pinchRef.current = false;
+      return;
+    }
+    if (panRef.current?.id === e.pointerId) { panRef.current = null; return; }
+    if (tapRef.current === e.pointerId) {
+      tapRef.current = null;
+      if (!canEdit || e.type !== "pointerup") return;
       const [x, y] = pt(e);
-      setTextBox({ x, y, value: "" });
+      if (tool === "text") setTextBox({ x, y, value: "" });
+      else if (tool === "note") createNote(x, y);
       return;
     }
     const m = mineRef.current;
     if (!m) return;
     mineRef.current = null;
     const d = m.data;
-    if (m.type === "shape" && Math.hypot(d.x2 - d.x1, d.y2 - d.y1) < 3) {
+    if (m.type === "shape" && Math.hypot(d.x2 - d.x1, d.y2 - d.y1) < detail(3)) {
       emit("stroke:live", { end: true });
       draw();
       return;
@@ -310,6 +495,78 @@ export default function Board() {
     if (el) record({ kind: "add", id: el._id, type: el.type, data: el.data });
     else setError("A change could not be saved. Check your connection.");
   };
+
+  const doExport = () => exportPng(elementsRef.current, room?.name);
+
+  const showToast = (msg) => {
+    setToast(msg);
+    setTimeout(() => setToast((cur) => (cur === msg ? "" : cur)), 2200);
+  };
+
+  const saveBoard = () => {
+    const els = elementsRef.current.map(({ type, data }) => ({ type, data }));
+    const blob = new Blob([JSON.stringify({ app: "boardly", version: 1, elements: els }, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `${(room?.name || "board").replace(/[^\w-]+/g, "_")}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    showToast("Board saved as JSON");
+  };
+
+  // Open adds the file's items to this board (it does not replace what is there).
+  const onFile = (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !canEdit) return;
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        const parsed = JSON.parse(String(reader.result || "{}"));
+        const list = Array.isArray(parsed) ? parsed : parsed.elements;
+        const ok = (Array.isArray(list) ? list : []).filter(
+          (x) => x && ["stroke", "shape", "text", "note"].includes(x.type) && x.data && typeof x.data === "object");
+        if (!ok.length) return showToast("Invalid board file");
+        if (ok.length > 1000) return showToast("File has too many items (max 1000)");
+        let added = 0;
+        for (const x of ok) if (await addEl(x.type, x.data)) added++;
+        showToast(`Added ${added} items to the board`);
+      } catch { showToast("Could not read board file"); }
+    };
+    reader.readAsText(file);
+  };
+
+  const shareBoard = async () => {
+    const url = room?.code ? `${window.location.origin}/join/${room.code}` : window.location.href;
+    if (navigator.share) {
+      try { await navigator.share({ title: room?.name || "Boardly board", url }); return; }
+      catch { /* cancelled or unsupported: fall back to copying */ }
+    }
+    try { await navigator.clipboard.writeText(url); showToast("Share link copied"); }
+    catch { showToast("Could not copy link"); }
+  };
+
+  const embedBoard = async () => {
+    const code = `<iframe src="${window.location.href}" width="100%" height="600" style="border:0;" allowfullscreen></iframe>`;
+    try { await navigator.clipboard.writeText(code); showToast("Embed link copied"); }
+    catch { showToast("Could not copy embed link"); }
+  };
+
+  // Clears every element through the existing element:delete event (no server change needed).
+  const clearBoard = () => {
+    elementsRef.current.forEach((el) => emit("element:delete", el._id));
+    setEls([]);
+    undoRef.current = []; redoRef.current = [];
+    bump((n) => n + 1);
+    setConfirmClear(false);
+  };
+
+  useEffect(() => {
+    if (!confirmClear) return;
+    const onKey = (e) => { if (e.key === "Escape") setConfirmClear(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [confirmClear]);
 
   const notes = elements.filter((e) => e.type === "note");
   const peopleLabel = presence.length === 1 ? "1 person" : `${presence.length} people`;
@@ -327,7 +584,10 @@ export default function Board() {
   return (
     <div className="board-page">
       <header className="topbar">
-        <Link to="/" className="back" aria-label="Back to boards">← Boards</Link>
+        <BoardMenu theme={theme} setTheme={setTheme} canEdit={canEdit}
+          onPeople={() => setPanel(true)} onSave={saveBoard} onOpen={() => fileInputRef.current?.click()}
+          onShare={shareBoard} onEmbed={embedBoard}
+          onClear={() => setConfirmClear(true)} onLogout={logout} />
         <h1 className="ellipsis">{room?.name || "Loading..."}</h1>
         <span className={`status ${status}`} role="status">
           {status === "live" ? "● Live" : status === "offline" ? "● Offline, reconnecting" : status === "error" ? "● Error" : "● Connecting"}
@@ -351,15 +611,19 @@ export default function Board() {
       {status === "error" && room && <div className="banner error" role="alert">{error}</div>}
 
       <Toolbar tool={tool} setTool={setTool} color={color} setColor={setColor} size={size} setSize={setSize}
+        dash={dash} setDash={setDash} fill={fill} setFill={setFill}
         canEdit={canEdit} undo={undo} redo={redo}
         canUndo={undoRef.current.length > 0} canRedo={redoRef.current.length > 0}
-        onExport={() => exportPng(canvasRef.current, elementsRef.current, room?.name)} />
+        onExport={doExport}
+        zoom={cam.zoom} onZoomIn={() => zoomAt(1.25)} onZoomOut={() => zoomAt(0.8)} onZoomReset={resetView} />
 
-      <div className="stage-wrap">
-        <div className={`stage tool-${canEdit ? tool : "none"}`}
-          onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
-          <canvas ref={canvasRef} width={W} height={H} role="img" aria-label="Shared whiteboard canvas" />
+      {/* the canvas fills the window; .stage is the W x H area that notes, text and cursors are placed in */}
+      <div ref={wrapRef} className={`stage-wrap tool-${canEdit ? tool : "none"}${spaceDown ? " panning" : ""}`}
+        onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
+        onPointerEnter={() => { overRef.current = true; }} onPointerLeave={() => { overRef.current = false; }}>
+        <canvas ref={canvasRef} className="board-canvas" role="img" aria-label="Shared whiteboard canvas" />
 
+        <div className="stage" style={{ left: cam.x, top: cam.y, width: W * cam.s, height: H * cam.s }}>
           <div className="layer">
             {notes.map((n) => (
               <Note key={n._id} el={n} canEdit={canEdit} autoFocus={focusNote === n._id}
@@ -392,6 +656,23 @@ export default function Board() {
           </div>
         </div>
       </div>
+
+      <input ref={fileInputRef} type="file" accept=".json,application/json" style={{ display: "none" }} onChange={onFile} />
+      {toast && <div className="rb-toast" role="status">{toast}</div>}
+
+      {confirmClear && (
+        <div className="rb-modal-overlay" onClick={() => setConfirmClear(false)}>
+          <div className="rb-modal" role="dialog" aria-modal="true" aria-labelledby="rb-clear-title"
+            onClick={(e) => e.stopPropagation()}>
+            <h3 id="rb-clear-title">Clear Canvas?</h3>
+            <p>This will erase all drawings and sticky notes from the board for everyone connected. This cannot be undone.</p>
+            <div className="rb-modal-actions">
+              <button autoFocus onClick={() => setConfirmClear(false)}>Cancel</button>
+              <button className="rb-danger" onClick={clearBoard}>Yes, Clear All</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {panel && room && (
         <SharePanel room={room} role={role} onClose={() => setPanel(false)}
