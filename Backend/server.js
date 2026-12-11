@@ -1,5 +1,7 @@
+
 const dns = require("dns");
 dns.setServers(["8.8.8.8", "8.8.4.4"]);
+
 require("dotenv").config();
 
 const express = require("express");
@@ -36,6 +38,9 @@ const io = new Server(server, {
     methods: ["GET", "POST"]
   }
 });
+
+// Make Socket.IO accessible inside controllers through req.app.get("io")
+app.set("io", io);
 
 initializeSocket(io);
 
