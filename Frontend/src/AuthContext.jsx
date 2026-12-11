@@ -1,39 +1,88 @@
+
 import { createContext, useContext, useEffect, useState } from "react";
 import { api } from "./api";
 
 const Ctx = createContext(null);
+
 export const useAuth = () => useContext(Ctx);
 
 export function AuthProvider({ children }) {
-  const [token, setToken] = useState(() => localStorage.getItem("boardly_token"));
-  const [user, setUser] = useState(() => {
-    try { return JSON.parse(localStorage.getItem("boardly_user")); } catch { return null; }
-  });
+  const [token, setToken] = useState(null);
+  const [user, setUser] = useState(null);
+  const [loading, setLoading] = useState(true);
 
   const save = (t, u) => {
     localStorage.setItem("boardly_token", t);
     localStorage.setItem("boardly_user", JSON.stringify(u));
-    setToken(t); setUser(u);
+    setToken(t);
+    setUser(u);
   };
+
   const logout = () => {
     localStorage.removeItem("boardly_token");
     localStorage.removeItem("boardly_user");
-    setToken(null); setUser(null);
+    setToken(null);
+    setUser(null);
   };
+
   const login = async (email, password) => {
-    const d = await api("/api/auth/login", { method: "POST", body: { email, password } });
-    save(d.token, d.user);
-  };
-  const register = async (name, email, password) => {
-    const d = await api("/api/auth/register", { method: "POST", body: { name, email, password } });
+    const d = await api("/api/auth/login", {
+      method: "POST",
+      body: { email, password }
+    });
+
     save(d.token, d.user);
   };
 
-  // Drop a stale/invalid token on startup
+  const register = async (name, email, password) => {
+    const d = await api("/api/auth/register", {
+      method: "POST",
+      body: { name, email, password }
+    });
+
+    save(d.token, d.user);
+  };
+
   useEffect(() => {
-    if (token) api("/api/auth/me").catch(logout);
-    // eslint-disable-next-line
+    let active = true;
+
+    const checkSession = async () => {
+      const savedToken = localStorage.getItem("boardly_token");
+
+      try {
+        if (savedToken) {
+          const result = await api("/api/auth/me");
+
+          if (active) {
+            setToken(savedToken);
+            setUser(result.user);
+          }
+        }
+      } catch (error) {
+        if (active) {
+          logout();
+        }
+
+        console.error("Authentication check failed:", error);
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    };
+
+    checkSession();
+
+    return () => {
+      active = false;
+    };
   }, []);
 
-  return <Ctx.Provider value={{ token, user, login, register, logout }}>{children}</Ctx.Provider>;
+  return (
+    <Ctx.Provider
+      value={{ token, user, loading, login, register, logout }}
+    >
+      {children}
+    </Ctx.Provider>
+  );
 }
