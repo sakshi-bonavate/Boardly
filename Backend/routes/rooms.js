@@ -5,6 +5,7 @@ const c = require("../controllers/roomController");
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
 r.use(auth);
+r.delete("/:id", roomAccess("owner"), wrap(c.deleteRoom));
 r.post("/", wrap(c.createRoom));
 r.get("/", wrap(c.myRooms));
 r.post("/join", wrap(c.joinRoom));
