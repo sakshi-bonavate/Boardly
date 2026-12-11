@@ -10,12 +10,22 @@ import Board from './pages/Board.jsx'
 import JoinLink from './pages/JoinLink.jsx'
 import { AuthProvider, useAuth } from './AuthContext.jsx'
 
+
 function RequireAuth({ children }) {
-  const { token } = useAuth()
-  const location = useLocation()
-  if (!token) return <Navigate to="/login" state={{ from: location.pathname }} replace />
-  return children
+  const { token, loading } = useAuth();
+  const location = useLocation();
+
+  if (loading) {
+    return <div>Checking session...</div>;
+  }
+
+  if (!token) {
+    return <Navigate to="/login" state={{ from: location.pathname }} replace />;
+  }
+
+  return children;
 }
+
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
