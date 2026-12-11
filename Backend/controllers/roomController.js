@@ -269,3 +269,31 @@ exports.deleteElement = async (req, res) => {
 
   res.json({ ok: true });
 };
+
+// Delete an entire board (room)
+exports.deleteRoom = async (req, res) => {
+  const roomId = req.room._id;
+
+  // Delete all saved board elements belonging to this room
+  await BoardElement.deleteMany({ room: roomId });
+
+  // Delete the room itself
+  await Room.deleteOne({ _id: roomId });
+
+  // Notify and disconnect users currently inside this room
+  const io = req.app.get("io");
+
+  if (io) {
+    const sockets = await io.in(String(roomId)).fetchSockets();
+
+    for (const socket of sockets) {
+      socket.emit("roomDeleted");
+      socket.disconnect(true);
+    }
+  }
+
+  res.json({
+    ok: true,
+    message: "Board deleted successfully",
+  });
+};
