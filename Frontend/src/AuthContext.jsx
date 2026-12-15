@@ -35,12 +35,12 @@ export function AuthProvider({ children }) {
   };
 
   const register = async (name, email, password) => {
-    const d = await api("/api/auth/register", {
+        await api("/api/auth/register", {
       method: "POST",
       body: { name, email, password }
     });
 
-    save(d.token, d.user);
+    //save(d.token, d.user);
   };
 
   useEffect(() => {

@@ -1,8 +1,19 @@
-
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../AuthContext";
+import {
+  Background, paintTrail, Palette, Pencil, Brush, Shapes, Easel,
+  Marker, Sketchbook, Compass, Bezier,
+} from "../ArtBackground";
+import "../auth.css";
+import "../dashboard.css";
+
+const ACCENTS = [
+  ["#6366f1", "#a855f7"], ["#06b6d4", "#10b981"], ["#f59e0b", "#f43f5e"],
+  ["#f43f5e", "#a855f7"], ["#10b981", "#06b6d4"],
+];
+const ICONS = [Pencil, Brush, Shapes, Easel, Marker, Sketchbook, Compass, Bezier];
 
 export default function Dashboard() {
   const { user, logout } = useAuth();
@@ -14,6 +25,7 @@ export default function Dashboard() {
   const [code, setCode] = useState("");
   const [err, setErr] = useState("");
   const [deletingId, setDeletingId] = useState(null);
+  const last = useRef(0);
 
   const loadRooms = async () => {
     try {
@@ -84,89 +96,108 @@ export default function Dashboard() {
   };
 
   return (
-    <div className="page">
-      <header className="topbar">
-        <h1>Boardly</h1>
-        <div className="grow" />
-        <span className="muted">Hi, {user?.name}</span>
-        <button onClick={logout}>Log out</button>
-      </header>
+    <div className="bd-root" onMouseMove={(e) => paintTrail(e, last)}>
+      <div className="bd-bg"><Background /></div>
 
-      <main className="dash">
-        <section className="card">
-          <h2>New board</h2>
-          <form onSubmit={create} className="stack">
-            <label>
-              Board name
-              <input
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                required
-                placeholder="e.g. Sprint planning"
-              />
-            </label>
+      <div className="bd-scroll">
+        <div className="bd-wrap">
+          <header className="bd-top">
+            <h1 className="bd-logo"><Palette /> Boardly</h1>
+            <div className="bd-grow" />
+            <span className="bd-hi">Hi, {user?.name}</span>
+            <div className="bd-avatar">{user?.name?.[0]?.toUpperCase() || "B"}</div>
+            <button className="bd-ghost" onClick={logout}>Log out</button>
+          </header>
 
-            <label>
-              People joining by invite can
-              <select
-                value={inviteRole}
-                onChange={(e) => setInviteRole(e.target.value)}
-              >
-                <option value="editor">Edit</option>
-                <option value="viewer">View only</option>
-              </select>
-            </label>
-
-            <button className="primary">Create board</button>
-          </form>
-        </section>
-
-        <section className="card">
-          <h2>Join with a code</h2>
-          <form onSubmit={join} className="stack">
-            <label>
-              Room code
-              <input
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-                required
-                placeholder="e.g. a1b2c3d4"
-              />
-            </label>
-            <button className="primary">Join board</button>
-          </form>
-        </section>
-
-        {err && (
-          <div className="error wide" role="alert">
-            {err}
+          <div className="bd-hero">
+            <h2>Hello, {user?.name}</h2>
+            <p>Pick up a sketch where you left off, or start something new.</p>
           </div>
-        )}
 
-        <section className="card wide">
-          <h2>Your boards</h2>
+          <div className="bd-actions">
+            <section className="bd-panel" style={{ "--glow": "#6366f1" }}>
+              <h3><Pencil /> New board</h3>
+              <form onSubmit={create} className="bd-form">
+                <label>
+                  Board name
+                  <input
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    required
+                    placeholder="e.g. Sprint planning"
+                  />
+                </label>
 
-          {loading && <p className="muted">Loading...</p>}
+                <label>
+                  People joining by invite can
+                  <select
+                    value={inviteRole}
+                    onChange={(e) => setInviteRole(e.target.value)}
+                  >
+                    <option value="editor">Edit</option>
+                    <option value="viewer">View only</option>
+                  </select>
+                </label>
 
-          {!loading && rooms.length === 0 && (
-            <p className="muted">
-              No boards yet. Create one or join with a code.
-            </p>
+                <button className="bd-btn">Create board</button>
+              </form>
+            </section>
+
+            <section className="bd-panel" style={{ "--glow": "#f43f5e" }}>
+              <h3><Shapes /> Join with a code</h3>
+              <form onSubmit={join} className="bd-form">
+                <label>
+                  Room code
+                  <input
+                    value={code}
+                    onChange={(e) => setCode(e.target.value)}
+                    required
+                    placeholder="e.g. a1b2c3d4"
+                  />
+                </label>
+                <button className="bd-btn">Join board</button>
+              </form>
+            </section>
+          </div>
+
+          {err && <div className="bd-err" role="alert">{err}</div>}
+
+          <div className="bd-head">
+            <h3>Your boards</h3>
+            {!loading && <span className="bd-count">{rooms.length}</span>}
+          </div>
+
+          {loading && (
+            <div className="bd-loading"><span /><span /><span /><span /></div>
           )}
 
-          <ul className="room-list">
-            {rooms.map((r) => {
+          {!loading && rooms.length === 0 && (
+            <div className="bd-empty">
+              <Easel />
+              <p>No boards yet. Create one or join with a code.</p>
+            </div>
+          )}
+
+          <ul className="bd-grid">
+            {rooms.map((r, i) => {
               const isOwner = String(r.owner) === String(user?.id);
+              const [a, b] = ACCENTS[i % ACCENTS.length];
+              const Icon = ICONS[i % ICONS.length];
 
               return (
-                <li key={r._id}>
+                <li
+                  key={r._id}
+                  className="bd-tile"
+                  style={{ "--a": a, "--b": b, animationDelay: `${0.45 + i * 0.07}s` }}
+                >
                   <Link to={`/board/${r._id}`}>
-                    <strong>{r.name}</strong>
-                    <span className={`badge ${isOwner ? "owner" : ""}`}>
+                    <div className="bd-ico"><Icon /></div>
+                    <strong className="bd-name">{r.name}</strong>
+                    <span className={`bd-badge ${isOwner ? "owner" : ""}`}>
                       {isOwner ? "Owner" : "Member"}
                     </span>
-                    <span className="muted">Code: {r.code}</span>
-                    <span className="muted">
+                    <span className="bd-meta">Code: {r.code}</span>
+                    <span className="bd-meta">
                       {new Date(r.updatedAt).toLocaleDateString()}
                     </span>
                   </Link>
@@ -174,7 +205,7 @@ export default function Dashboard() {
                   {isOwner && (
                     <button
                       type="button"
-                      className="delete-button"
+                      className="bd-del"
                       disabled={deletingId === r._id}
                       onClick={() => deleteBoard(r)}
                     >
@@ -185,8 +216,8 @@ export default function Dashboard() {
               );
             })}
           </ul>
-        </section>
-      </main>
+        </div>
+      </div>
     </div>
   );
 }

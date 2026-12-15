@@ -1,0 +1,129 @@
+.bl-page {
+  position: fixed; inset: 0; overflow: auto; display: grid; place-items: center;
+  padding: 20px; color: #fff; text-align: left;
+  font-family: 'Inter', system-ui, sans-serif;
+  background: radial-gradient(circle at 15% 15%, #2b2357, transparent 55%),
+              radial-gradient(circle at 85% 85%, #4d1f3d, transparent 55%), #0e1018;
+}
+.bl-page::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background-image:
+    linear-gradient(rgba(255,255,255,.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,.05) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+
+/* glowing paint blobs */
+.bl-blob { position: absolute; border-radius: 50%; filter: blur(80px); opacity: .55;
+  animation: bl-move 18s ease-in-out infinite alternate; pointer-events: none; }
+.bl-blob.b1 { width: 420px; height: 420px; background: #6366f1; top: -10%; left: -8%; }
+.bl-blob.b2 { width: 380px; height: 380px; background: #f43f5e; bottom: -12%; right: -6%; animation-delay: -6s; }
+.bl-blob.b3 { width: 320px; height: 320px; background: #f59e0b; top: 38%; left: 58%; opacity: .32; animation-delay: -3s; }
+.bl-blob.b4 { width: 300px; height: 300px; background: #06b6d4; bottom: 4%; left: 6%; opacity: .4; animation-delay: -9s; }
+@keyframes bl-move { to { transform: translate(80px, -60px) scale(1.15); } }
+
+/* logo */
+.bl-logo { position: absolute; top: 22px; left: 28px; z-index: 3; font-size: 22px; font-weight: 800;
+  letter-spacing: .18em; text-transform: uppercase; display: flex; align-items: center; gap: 10px;
+  animation: bl-rise .8s both; }
+.bl-logo svg { width: 28px; height: 28px; }
+
+/* art tools (outer = mouse parallax, inner = floating) */
+.bl-tools { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
+.bl-tool { position: absolute; left: calc(var(--x) * 1%); top: calc(var(--y) * 1%);
+  width: calc(var(--s) * 1px); height: calc(var(--s) * 1px);
+  transform: translate(calc(var(--mx, 0) * var(--k) * -1px), calc(var(--my, 0) * var(--k) * -1px));
+  transition: transform .5s ease-out; }
+.bl-tool-in { width: 100%; height: 100%; color: var(--c); opacity: 0;
+  filter: drop-shadow(0 0 10px currentColor);
+  animation: bl-fade 1s var(--d) forwards, bl-float calc(6s + var(--k) * .08s) ease-in-out var(--d) infinite; }
+.bl-tool-in svg { width: 100%; height: 100%; }
+@keyframes bl-fade { to { opacity: .85; } }
+@keyframes bl-float {
+  0%, 100% { transform: translateY(0) rotate(var(--r)); }
+  50% { transform: translateY(-18px) rotate(calc(var(--r) + 8deg)); }
+}
+
+/* twinkling stars */
+.bl-star { position: absolute; width: 4px; height: 4px; border-radius: 50%; background: #fff;
+  box-shadow: 0 0 10px 2px rgba(255,255,255,.8); opacity: 0; animation: bl-twinkle 3s ease-in-out infinite; }
+@keyframes bl-twinkle { 0%, 100% { opacity: 0; transform: scale(.4); } 50% { opacity: 1; transform: scale(1.6); } }
+
+/* paint splashes (expanding rings) */
+.bl-splash { position: absolute; width: 90px; height: 90px; border-radius: 50%;
+  border: 3px solid var(--c); opacity: 0; animation: bl-ring 5s ease-out infinite; pointer-events: none; }
+@keyframes bl-ring { 0% { transform: scale(.2); opacity: .8; } 100% { transform: scale(2.6); opacity: 0; } }
+
+/* brush strokes that draw themselves */
+.bl-strokes { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.bl-strokes path { fill: none; stroke-width: 5; stroke-linecap: round; opacity: .7;
+  stroke-dasharray: 1; stroke-dashoffset: 1; animation: bl-draw 4s ease forwards; }
+.bl-strokes path:nth-child(1) { stroke: #f43f5e; animation-delay: .5s; }
+.bl-strokes path:nth-child(2) { stroke: #06b6d4; animation-delay: 1.3s; }
+.bl-strokes path:nth-child(3) { stroke: #f59e0b; animation-delay: 2.1s; }
+.bl-strokes path:nth-child(4) { stroke: #a855f7; animation-delay: 2.9s; }
+@keyframes bl-draw { to { stroke-dashoffset: 0; } }
+
+/* paint trail that follows the mouse */
+.bl-trail { position: fixed; width: 16px; height: 16px; border-radius: 50%; pointer-events: none;
+  transform: translate(-50%, -50%); filter: blur(1px); z-index: 0; animation: bl-trail .9s forwards; }
+@keyframes bl-trail { to { opacity: 0; transform: translate(-50%, -50%) scale(2.6); } }
+
+/* ---------- the card: no box, fades into the background ---------- */
+.bl-card { position: relative; z-index: 2; width: 100%; max-width: 360px; padding: 36px 32px;
+  background: none; border: 0; box-shadow: none; isolation: isolate;
+  animation: bl-pop .8s cubic-bezier(.2,.8,.2,1) both; }
+.bl-card::before { content: ""; position: absolute; inset: -50px; z-index: -1;
+  background: rgba(255,255,255,.07);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  -webkit-mask-image: radial-gradient(ellipse closest-side, #000 55%, transparent 100%);
+          mask-image: radial-gradient(ellipse closest-side, #000 55%, transparent 100%); }
+@keyframes bl-pop { from { opacity: 0; transform: translateY(28px) scale(.96); } to { opacity: 1; transform: none; } }
+@keyframes bl-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+
+.bl-steps { display: flex; justify-content: center; gap: 8px; margin-bottom: 16px; }
+.bl-steps span { height: 5px; width: 20px; border-radius: 6px; background: rgba(255,255,255,.25); transition: all .4s; }
+.bl-steps span.on { width: 40px; background: #fff; }
+.bl-card h1 { margin: 0; font-size: 30px; text-align: center; font-weight: 700; text-shadow: 0 2px 12px rgba(0,0,0,.3); }
+.bl-sub { text-align: center; color: rgba(255,255,255,.75); margin: 6px 0 24px; font-size: 14px; }
+
+.bl-card label { display: block; font-size: 15px; font-weight: 600; margin-bottom: 14px;
+  color: #fff; animation: bl-rise .55s both; }
+.bl-card label:nth-of-type(1) { animation-delay: .1s; }
+.bl-card label:nth-of-type(2) { animation-delay: .18s; }
+.bl-card label:nth-of-type(3) { animation-delay: .26s; }
+.bl-card input { display: block; width: 100%; margin-top: 8px; padding: 12px 14px; font-size: 14px;
+  color: #fff; background: rgba(0,0,0,.28); border: 0; border-radius: 6px; outline: none; transition: background .25s, box-shadow .25s; }
+.bl-card input::placeholder { color: rgba(255,255,255,.5); }
+.bl-card input:focus { background: rgba(0,0,0,.4); box-shadow: 0 0 0 2px rgba(255,255,255,.5); }
+
+.bl-btn { width: 100%; padding: 13px; margin-top: 8px; font-size: 15px; font-weight: 700; color: #fff;
+  background: linear-gradient(90deg, #6366f1, #a855f7, #f43f5e, #6366f1); background-size: 250% 100%;
+  border: 0; border-radius: 6px; cursor: pointer; transition: transform .2s, box-shadow .2s, background-position .6s;
+  animation: bl-rise .55s .34s both; }
+.bl-btn:hover { transform: translateY(-2px); background-position: 100% 0; box-shadow: 0 12px 28px rgba(168,85,247,.45); }
+.bl-btn:active { transform: scale(.98); }
+.bl-btn:disabled { opacity: .6; cursor: wait; }
+.bl-err { font-size: 13px; padding: 10px 12px; border-radius: 6px; margin-bottom: 14px;
+  background: rgba(244,63,94,.3); color: #ffe1e6; animation: bl-rise .4s both; }
+
+.bl-switch { text-align: center; margin-top: 18px; font-size: 14px; color: rgba(255,255,255,.8); }
+.bl-switch button { background: none; border: 0; padding: 0; font-weight: 700; color: #fff; cursor: pointer; text-decoration: underline; }
+
+.bl-dots { display: flex; justify-content: center; gap: 10px; margin-top: 20px; }
+.bl-dots span { width: 12px; height: 12px; border-radius: 50%; animation: bl-bounce 1.6s ease-in-out infinite; }
+.bl-dots span:nth-child(1) { background: #6366f1; }
+.bl-dots span:nth-child(2) { background: #06b6d4; animation-delay: .15s; }
+.bl-dots span:nth-child(3) { background: #10b981; animation-delay: .3s; }
+.bl-dots span:nth-child(4) { background: #f59e0b; animation-delay: .45s; }
+.bl-dots span:nth-child(5) { background: #f43f5e; animation-delay: .6s; }
+@keyframes bl-bounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-7px); } }
+.bl-icons { display: flex; justify-content: center; gap: 12px; margin-top: 16px; }
+.bl-icons div { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center;
+  background: rgba(255,255,255,.12); transition: transform .25s, background .25s; }
+.bl-icons div:hover { transform: translateY(-4px) rotate(-8deg); background: rgba(255,255,255,.26); }
+.bl-icons svg { width: 18px; height: 18px; }
+
+@media (max-width: 700px) { .bl-tool:nth-child(n+8) { display: none; } }
+.bl-ok { font-size: 13px; padding: 10px 12px; border-radius: 6px; margin-bottom: 14px;
+  background: rgba(16,185,129,.3); color: #d1fae5; animation: bl-rise .4s both; }

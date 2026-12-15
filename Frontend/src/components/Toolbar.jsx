@@ -21,7 +21,7 @@ const GAP_BEFORE = new Set(["line", "text", "eraser"]);
 const FILLABLE = new Set(["rect", "ellipse"]);
 
 //  Properties panel values
-const COLORS = ["#000000", "#ef4444", "#2563eb", "#10b981", "#f59e0b"];
+const COLORS = ["#000000", "#e11d48", "#2563eb", "#059669", "#d97706", "#9333ea"];
 const WIDTHS = [
   { value: 2, bar: 1.5, label: "Thin (2px)" },
   { value: 5, bar: 3, label: "Medium (5px)" },

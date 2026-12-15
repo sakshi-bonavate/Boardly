@@ -9,6 +9,7 @@ import Note from "../components/Note";
 import SharePanel from "../components/SharePanel";
 import BoardMenu from "../components/BoardMenu";
 import useTheme from "../useTheme";
+import "../boardlight.css";
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
