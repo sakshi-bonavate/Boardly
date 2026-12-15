@@ -1,0 +1,193 @@
+.sticky-note {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  border-radius: 10px;
+  border: 1.5px solid #eab308;
+  box-shadow:
+    0 10px 25px -5px rgba(15, 23, 42, 0.14),
+    0 4px 10px -2px rgba(15, 23, 42, 0.08);
+  transition: box-shadow 0.15s ease;
+  touch-action: none;
+}
+
+.sticky-note.selected {
+  box-shadow:
+    0 0 0 2px rgba(59, 130, 246, 0.35),
+    0 14px 30px -6px rgba(15, 23, 42, 0.18);
+}
+
+.sticky-note-header {
+  height: 30px;
+  padding: 0 8px;
+  border-top-left-radius: 8px;
+  border-top-right-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  cursor: grab;
+  flex-shrink: 0;
+  user-select: none;
+}
+
+.sticky-note-header:active {
+  cursor: grabbing;
+}
+
+.sticky-note-grip {
+  color: rgba(15, 23, 42, 0.45);
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+}
+
+.sticky-note-colors {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.sticky-note:hover .sticky-note-colors,
+.sticky-note.selected .sticky-note-colors {
+  opacity: 1;
+}
+
+.sticky-color-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(0, 0, 0, 0.25);
+  cursor: pointer;
+  padding: 0;
+  transition: transform 0.12s ease;
+}
+
+.sticky-color-dot:hover {
+  transform: scale(1.18);
+}
+
+.sticky-color-dot.active {
+  box-shadow: 0 0 0 2px #ffffff, 0 0 0 3px #0f172a;
+}
+
+.sticky-delete-btn {
+  width: 20px;
+  height: 20px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: rgba(15, 23, 42, 0.55);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.sticky-delete-btn:hover {
+  background: rgba(15, 23, 42, 0.12);
+  color: #dc2626;
+}
+
+.sticky-note-text {
+  flex: 1;
+  width: 100%;
+  border: none;
+  outline: none;
+  resize: none;
+  background: transparent;
+  padding: 10px 12px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: #1e293b;
+  user-select: text;
+  overflow-y: auto;
+}
+
+.sticky-note-text::placeholder {
+  color: rgba(30, 41, 59, 0.45);
+}
+
+/* Image-style 8-point resize handles */
+.sticky-resize-handle {
+  position: absolute;
+  z-index: 5;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.sticky-note:hover .sticky-resize-handle,
+.sticky-note.selected .sticky-resize-handle {
+  opacity: 1;
+}
+
+.handle-nw,
+.handle-ne,
+.handle-se,
+.handle-sw {
+  width: 11px;
+  height: 11px;
+  background: #ffffff;
+  border: 2px solid #3b82f6;
+  border-radius: 3px;
+}
+
+.handle-nw {
+  top: -6px;
+  left: -6px;
+  cursor: nwse-resize;
+}
+
+.handle-ne {
+  top: -6px;
+  right: -6px;
+  cursor: nesw-resize;
+}
+
+.handle-se {
+  bottom: -6px;
+  right: -6px;
+  cursor: nwse-resize;
+}
+
+.handle-sw {
+  bottom: -6px;
+  left: -6px;
+  cursor: nesw-resize;
+}
+
+.handle-n,
+.handle-s {
+  left: 12px;
+  right: 12px;
+  height: 7px;
+  cursor: ns-resize;
+}
+
+.handle-n {
+  top: -4px;
+}
+
+.handle-s {
+  bottom: -4px;
+}
+
+.handle-e,
+.handle-w {
+  top: 12px;
+  bottom: 12px;
+  width: 7px;
+  cursor: ew-resize;
+}
+
+.handle-e {
+  right: -4px;
+}
+
+.handle-w {
+  left: -4px;
+}

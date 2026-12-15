@@ -1,44 +1,38 @@
-const express = require('express');
-const http = require('http');
-const { Server } = require('socket.io');
-const cors = require('cors');
+const http = require("http");
+const path = require("path");
+const express = require("express");
+const bodyParser = require("body-parser");
+const cors = require("cors");
+const { Server } = require("socket.io");
+
+require("dotenv").config({ path: path.join(__dirname, ".env") });
+require("./models/db");
+
+const AuthRouter = require("./routes/AuthRouter");
+const BoardRouter = require("./routes/BoardRouter");
+const RoomRouter = require("./routes/RoomRouter");
+const setupBoardSocket = require("./socket/boardSocket");
 
 const app = express();
-app.use(cors());
-
 const server = http.createServer(app);
 const io = new Server(server, {
-  cors: {
-    origin: ["http://localhost:5173", "http://localhost:5174", "http://localhost:3000"],
-    methods: ["GET", "POST"]
-  }
+    cors: {
+        origin: "*",
+        methods: ["GET", "POST", "DELETE"],
+    },
 });
 
-io.on('connection', (socket) => {
-  console.log('⚡ A user connected:', socket.id);
+app.set("io", io);
+setupBoardSocket(io);
 
-  // Relay drawing events
-  socket.on('draw', (data) => {
-    socket.broadcast.emit('draw', data);
-  });
+const PORT = process.env.PORT || 9000;
 
-  // Relay clear canvas event
-  socket.on('clear-canvas', () => {
-    socket.broadcast.emit('clear-canvas');
-  });
+app.use(bodyParser.json({ limit: "10mb" }));
+app.use(cors());
+app.use("/auth", AuthRouter);
+app.use("/boards", BoardRouter);
+app.use("/rooms", RoomRouter);
 
-  // Relay real-time cursor positions
-  socket.on('cursor-move', (data) => {
-    socket.broadcast.emit('cursor-move', { id: socket.id, ...data });
-  });
-
-  socket.on('disconnect', () => {
-    console.log('❌ A user disconnected:', socket.id);
-    socket.broadcast.emit('user-disconnected', { id: socket.id });
-  });
-});
-
-const PORT = 5000;
 server.listen(PORT, () => {
-  console.log(`🚀 Server running on http://localhost:${PORT}`);
-});
+    console.log(`I am Listening on ${PORT}`);
+});

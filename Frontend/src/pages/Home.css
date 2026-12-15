@@ -1,0 +1,412 @@
+/* =========================
+   HOME LAYOUT & CANVAS
+========================= */
+
+.home {
+    width: 100vw;
+    height: 100vh;
+    background: #f1f5f9;
+    position: relative;
+    overflow: hidden;
+}
+
+.drawingArea {
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    z-index: 1;
+}
+
+.drawingArea canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    background: #ffffff;
+    border-radius: 16px;
+    box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.05), 0 0 0 1px rgba(226, 232, 240, 0.8);
+    touch-action: none;
+    cursor: crosshair;
+}
+
+.home[data-tool="eraser"] canvas {
+    cursor: cell;
+}
+
+.home[data-tool="hand"] canvas {
+    cursor: grab;
+}
+
+.home[data-tool="hand"].panning canvas {
+    cursor: grabbing;
+}
+
+.home[data-tool="select"] canvas {
+    cursor: default;
+}
+
+.home[data-tool="select"].hovering-object canvas {
+    cursor: move;
+}
+
+.reset-pan-btn {
+    position: fixed;
+    bottom: 20px;
+    left: 20px;
+    z-index: 100;
+    height: 38px;
+    padding: 0 14px;
+    border: 1px solid rgba(226, 232, 240, 0.9);
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(12px);
+    color: #334155;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.08);
+    transition: all 0.15s ease;
+}
+
+.reset-pan-btn:hover {
+    background: #eff6ff;
+    color: #2563eb;
+    border-color: #bfdbfe;
+}
+
+.home[data-tool="sticky"] canvas {
+    cursor: copy;
+}
+
+.sticky-place-hint {
+    position: fixed;
+    top: 76px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 95;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 14px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.85);
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 500;
+    pointer-events: none;
+    box-shadow: 0 8px 20px -4px rgba(15, 23, 42, 0.25);
+}
+
+.home[data-tool="text"] canvas {
+    cursor: text;
+}
+
+.canvas-text-input {
+    position: absolute;
+    z-index: 40;
+    min-width: 160px;
+    padding: 4px 8px;
+    border: 1.5px dashed #3b82f6;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.92);
+    font-size: 24px;
+    font-weight: 500;
+    line-height: 1.2;
+    outline: none;
+    user-select: text;
+    box-shadow: 0 6px 16px -4px rgba(15, 23, 42, 0.14);
+}
+
+.board-toast {
+    position: fixed;
+    bottom: 24px;
+    right: 24px;
+    z-index: 2500;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 16px;
+    border-radius: 12px;
+    font-size: 13px;
+    font-weight: 600;
+    box-shadow: 0 12px 28px -6px rgba(15, 23, 42, 0.22);
+    animation: toastSlideIn 0.2s ease;
+}
+
+.board-toast.success {
+    background: #0f172a;
+    color: #ffffff;
+}
+
+.board-toast.error {
+    background: #fef2f2;
+    color: #b91c1c;
+    border: 1px solid #fecaca;
+}
+
+@keyframes toastSlideIn {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* =========================
+   TOP FLOATING TOOLBAR
+========================= */
+
+.toolbar {
+    position: fixed;
+    top: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 100;
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(16px);
+    padding: 4px;
+    border: 1px solid rgba(226, 232, 240, 0.9);
+    border-radius: 14px;
+    box-shadow: 0 12px 32px -4px rgba(0, 0, 0, 0.08), 0 4px 12px -2px rgba(0, 0, 0, 0.03);
+}
+
+.options {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    list-style: none;
+    padding: 0;
+    margin: 0;
+}
+
+.option {
+    width: 38px;
+    height: 38px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0;
+    padding: 0;
+}
+
+.option button {
+    width: 38px;
+    height: 38px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    margin: 0;
+    border: none;
+    outline: none;
+    background: transparent;
+    border-radius: 10px;
+    cursor: pointer;
+    color: #475569;
+    transition: all 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.option button i {
+    font-size: 15px;
+    color: inherit;
+    transition: transform 0.15s ease;
+}
+
+.option button:hover {
+    background: #f1f5f9;
+    color: #0f172a;
+}
+
+.option button:hover i {
+    transform: translateY(-1px);
+}
+
+.option button:active {
+    transform: scale(0.92);
+}
+
+.option button.active {
+    background: #eff6ff;
+    color: #2563eb;
+    box-shadow: 0 2px 8px rgba(37, 99, 235, 0.2);
+}
+
+.option button.active i {
+    color: #2563eb;
+}
+
+/* =========================
+   BOTTOM UNDO / REDO TOOLS
+========================= */
+
+.history-tools {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px;
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(16px);
+    border: 1px solid rgba(226, 232, 240, 0.9);
+    border-radius: 12px;
+    box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.08), 0 4px 10px -2px rgba(0, 0, 0, 0.04);
+    z-index: 100;
+}
+
+.tool-btn {
+    width: 38px;
+    height: 38px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: none;
+    outline: none;
+    background: transparent;
+    border-radius: 9px;
+    cursor: pointer;
+    color: #475569;
+    font-size: 15px;
+    transition: all 0.15s ease;
+}
+
+.tool-btn:hover:not(:disabled) {
+    background: #f1f5f9;
+    color: #0f172a;
+}
+
+.tool-btn:active:not(:disabled) {
+    transform: scale(0.92);
+}
+
+.tool-btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.35;
+}
+
+
+/* =========================
+   DARK THEME
+========================= */
+
+.home[data-theme="dark"] {
+    background: #020617;
+}
+
+.home[data-theme="dark"] .drawingArea canvas {
+    background: #111827;
+    box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(51, 65, 85, 0.8);
+}
+
+.home[data-theme="dark"] .navbar,
+.home[data-theme="dark"] .side-menu,
+.home[data-theme="dark"] .side-bar,
+.home[data-theme="dark"] .toolbar,
+.home[data-theme="dark"] .history-tools,
+.home[data-theme="dark"] .reset-pan-btn,
+.home[data-theme="dark"] .live-participants-pill {
+    background: rgba(30, 41, 59, 0.94);
+    border-color: rgba(71, 85, 105, 0.75);
+    color: #f1f5f9;
+    box-shadow: 0 12px 32px -4px rgba(0, 0, 0, 0.45);
+}
+
+.home[data-theme="dark"] .menu-btn,
+.home[data-theme="dark"] .menu-item,
+.home[data-theme="dark"] .option button,
+.home[data-theme="dark"] .tool-btn,
+.home[data-theme="dark"] .collapse-toggle-btn,
+.home[data-theme="dark"] .side-bar-title,
+.home[data-theme="dark"] .live-stack-label {
+    color: #e2e8f0;
+}
+
+.home[data-theme="dark"] .menu-btn:hover,
+.home[data-theme="dark"] .menu-item:hover,
+.home[data-theme="dark"] .option button:hover,
+.home[data-theme="dark"] .tool-btn:hover:not(:disabled),
+.home[data-theme="dark"] .collapse-toggle-btn:hover {
+    background: #334155;
+    color: #ffffff;
+}
+
+.home[data-theme="dark"] .option button.active {
+    background: rgba(59, 130, 246, 0.22);
+    color: #60a5fa;
+}
+
+.home[data-theme="dark"] .option button.active i {
+    color: #60a5fa;
+}
+
+.home[data-theme="dark"] .menu-divider {
+    background: rgba(71, 85, 105, 0.6);
+}
+
+.home[data-theme="dark"] .theme-btn {
+    background: #0f172a;
+    border-color: #334155;
+    color: #cbd5e1;
+}
+
+.home[data-theme="dark"] .theme-btn:hover {
+    background: #1e293b;
+    color: #ffffff;
+}
+
+.home[data-theme="dark"] .theme-btn.active {
+    background: rgba(59, 130, 246, 0.22);
+    border-color: #60a5fa;
+    color: #60a5fa;
+}
+
+.home[data-theme="dark"] .stroke-width-btn,
+.home[data-theme="dark"] .stroke-style-btn {
+    background: #0f172a;
+    border-color: #334155;
+    color: #e2e8f0;
+}
+
+.home[data-theme="dark"] .stroke-line,
+.home[data-theme="dark"] .solid-line {
+    background: #e2e8f0;
+}
+
+.home[data-theme="dark"] .dashed-line {
+    background: repeating-linear-gradient(
+        to right,
+        #e2e8f0 0px,
+        #e2e8f0 6px,
+        transparent 6px,
+        transparent 10px
+    );
+}
+
+.home[data-theme="dark"] .dotted-line {
+    background: repeating-linear-gradient(
+        to right,
+        #e2e8f0 0px,
+        #e2e8f0 2px,
+        transparent 2px,
+        transparent 6px
+    );
+}
+
+.home[data-theme="dark"] .canvas-text-input {
+    background: rgba(17, 24, 39, 0.92);
+}
