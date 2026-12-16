@@ -1,8 +1,19 @@
 const jwt = require("jsonwebtoken");
+const mongoose = require("mongoose");
 const User = require("./models/User");
 const Room = require("./models/Room");
 const BoardElement = require("./models/BoardElement");
 const { getRole } = require("./middleware/roomAccess");
+
+// saved chat messages
+const ChatMessage = mongoose.models.ChatMessage || mongoose.model("ChatMessage",
+  new mongoose.Schema({
+    room: { type: String, index: true },
+    userId: String,
+    user: String,
+    text: String,
+    time: Number,
+  }));
 
 const TYPES = ["stroke", "shape", "text", "note"];
 const isObj = (v) => v && typeof v === "object" && !Array.isArray(v);
@@ -24,6 +35,18 @@ module.exports = (io) => {
     io.to(roomId).emit("presence", socks.map((s) => ({ id: s.id, name: s.data.user.name })));
   };
 
+  const sendChatHistory = async (socket, roomId) => {
+    try {
+      const list = await ChatMessage.find({ room: roomId }).sort({ time: -1 }).limit(100).lean();
+      const me = String(socket.data.user._id);
+      for (const m of list.reverse())
+        socket.emit("chat:message", {
+          sid: m.userId === me ? socket.id : m.userId,
+          user: m.user, text: m.text, time: m.time,
+        });
+    } catch (e) { console.error(e.message); }
+  };
+
   io.on("connection", (socket) => {
     const canEdit = () =>
       socket.data.roomId && ["owner", "editor"].includes(socket.data.role);
@@ -40,6 +63,7 @@ module.exports = (io) => {
         socket.data.role = role;
         await sendPresence(rid);
         ack?.({ role });
+        await sendChatHistory(socket, rid);
       } catch { ack?.({ error: "Failed" }); }
     });
 
@@ -88,6 +112,21 @@ module.exports = (io) => {
       if (socket.data.roomId)
         socket.volatile.to(socket.data.roomId).emit("cursor", {
           id: socket.id, name: socket.data.user.name, x, y });
+    });
+
+    let lastChat = 0;
+    socket.on("chat:send", async ({ text } = {}) => {
+      if (!socket.data.roomId || typeof text !== "string") return;
+      const t = text.trim().slice(0, 500);
+      const now = Date.now();
+      if (!t || now - lastChat < 300) return;
+      lastChat = now;
+      const roomId = socket.data.roomId;
+      const msg = { user: socket.data.user.name, text: t, time: now };
+      io.to(roomId).emit("chat:message", { sid: socket.id, ...msg });
+      try {
+        await ChatMessage.create({ room: roomId, userId: String(socket.data.user._id), ...msg });
+      } catch (e) { console.error(e.message); }
     });
 
     socket.on("disconnect", () => {
