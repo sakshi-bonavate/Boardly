@@ -1,0 +1,175 @@
+/* ===== toolbar, panels, buttons ===== */
+.board-page .rb-bar{animation:rbDrop .5s cubic-bezier(.2,.9,.3,1.2) both}
+.board-page .rb-panel{animation:rbSlide .4s cubic-bezier(.2,.9,.3,1.2) both}
+.board-page .rb-corner{animation:rbRise .5s ease-out .15s both}
+
+.board-page .rb-btn{transition:transform .18s ease,box-shadow .18s ease,background .18s ease}
+.board-page .rb-btn:not(:disabled):hover{transform:translateY(-3px) scale(1.08);box-shadow:0 6px 16px rgba(0,0,0,.18)}
+.board-page .rb-btn:not(:disabled):active{transform:scale(.9)}
+.board-page .rb-btn.rb-on{box-shadow:0 0 0 3px rgba(37,99,235,.3),0 6px 18px rgba(37,99,235,.45);animation:rbPop .3s ease}
+
+.board-page .rb-swatch{transition:transform .18s ease}
+.board-page .rb-swatch:hover{transform:scale(1.25)}
+.board-page .rb-swatch.rb-on{transform:scale(1.3)}
+.board-page .avatar{transition:transform .18s ease}
+.board-page .avatar:hover{transform:translateY(-3px) scale(1.12)}
+
+.board-page .status.live{animation:rbPulse 2s ease-in-out infinite}
+.board-page .stage-wrap{animation:rbFade .6s ease-out both}
+
+/* ===== side menu ===== */
+.board-page .rb-menu{transform-origin:top left;animation:rbMenuIn .25s cubic-bezier(.2,.9,.3,1.2) both}
+.board-page .rb-menu > *{animation:rbItemIn .3s ease-out both}
+.board-page .rb-menu > *:nth-child(1){animation-delay:.03s}
+.board-page .rb-menu > *:nth-child(2){animation-delay:.06s}
+.board-page .rb-menu > *:nth-child(3){animation-delay:.09s}
+.board-page .rb-menu > *:nth-child(4){animation-delay:.12s}
+.board-page .rb-menu > *:nth-child(5){animation-delay:.15s}
+.board-page .rb-menu > *:nth-child(6){animation-delay:.18s}
+.board-page .rb-menu > *:nth-child(7){animation-delay:.21s}
+.board-page .rb-menu > *:nth-child(8){animation-delay:.24s}
+.board-page .rb-menu > *:nth-child(9){animation-delay:.27s}
+.board-page .rb-menu > *:nth-child(10){animation-delay:.3s}
+.board-page .rb-menu > *:nth-child(11){animation-delay:.33s}
+
+.board-page .rb-item{transition:transform .15s ease,background .15s ease}
+.board-page .rb-item:hover{transform:translateX(4px)}
+.board-page .rb-menubtn{transition:transform .25s ease}
+.board-page .rb-menubtn.rb-on{transform:rotate(90deg)}
+
+/* ===== keyframes ===== */
+@keyframes rbDrop{from{opacity:0;translate:0 -24px}to{opacity:1;translate:0 0}}
+@keyframes rbSlide{from{opacity:0;translate:-24px 0}to{opacity:1;translate:0 0}}
+@keyframes rbRise{from{opacity:0;translate:0 16px}to{opacity:1;translate:0 0}}
+@keyframes rbPop{0%{scale:.85}60%{scale:1.12}100%{scale:1}}
+@keyframes rbPulse{0%,100%{opacity:1}50%{opacity:.55}}
+@keyframes rbFade{from{opacity:0}to{opacity:1}}
+@keyframes rbMenuIn{from{opacity:0;scale:.9;translate:0 -10px}to{opacity:1;scale:1;translate:0 0}}
+@keyframes rbItemIn{from{opacity:0;translate:-12px 0}to{opacity:1;translate:0 0}}
+
+/* ===== PART 2: top bar, lavender to blue to pink ===== */
+.board-page .topbar {
+  display: flex; align-items: center; gap: 12px;
+  background: linear-gradient(90deg, rgba(237,233,254,.95), rgba(219,234,254,.95) 55%, rgba(252,231,243,.9));
+  border: 1px solid rgba(129,140,248,.25);
+  border-radius: 16px; margin: 10px 12px 0; padding: 8px 14px;
+  box-shadow: 0 6px 20px rgba(99,102,241,.14);
+}
+.board-page .topbar h1 {
+  font-size: 16px; font-weight: 600; color: #1e1b4b; max-width: 22vw;
+}
+.board-page .topbar .brand {
+  font-size: 17px; font-weight: 800; letter-spacing: -.02em;
+  padding-right: 12px; border-right: 1px solid rgba(99,102,241,.25);
+  background: linear-gradient(90deg, #6366f1, #ec4899);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.board-page .topbar button {
+  background: rgba(255,255,255,.85); color: #312e81;
+  border: 1px solid rgba(129,140,248,.3);
+}
+.board-page .topbar > button:last-child {
+  background: linear-gradient(90deg, #6366f1, #8b5cf6); color: #fff; border-color: transparent;
+  padding: 0 16px; height: 36px; font-weight: 600;
+}
+.board-page .topbar .status { background: rgba(255,255,255,.8); }
+.board-page .topbar .status.live { color: #047857; }
+.board-page .topbar .avatar { border-color: #fff; }
+
+/* ===== PART 3: bottom colour palette ===== */
+.board-page .rb-root .rb-palette {
+  position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 30;
+  display: flex; align-items: center; gap: 8px; padding: 8px 14px;
+  max-width: calc(100vw - 32px); overflow-x: auto; scrollbar-width: none;
+  background: linear-gradient(90deg, rgba(237,233,254,.95), rgba(219,234,254,.95), rgba(252,231,243,.92));
+  border: 1px solid rgba(129,140,248,.25); border-radius: 999px;
+  box-shadow: 0 6px 20px rgba(99,102,241,.16);
+}
+.board-page .rb-root .rb-palette::-webkit-scrollbar { display: none; }
+.board-page .rb-root .rb-palette .rb-swatch { flex: 0 0 auto; }
+.board-page .rb-root .rb-palette .rb-rainbow { flex: 0 0 auto; }
+
+/* undo/redo sits next to the zoom pill so the palette keeps the centre */
+.board-page .rb-root .rb-left { left: 220px; transform: none; }
+.board-page .rb-toast { bottom: 84px; }
+
+@media (max-width: 700px) {
+  .board-page .rb-root .rb-palette { bottom: 72px; }
+  .board-page .rb-root .rb-left { left: 150px; }
+}
+
+/* ===== PART 4: dotted grid canvas ===== */
+.board-page .stage-wrap {
+  background-color: #fbfaff;
+  background-image: radial-gradient(circle, rgba(99,102,241,.22) 1.2px, transparent 1.4px);
+  background-size: 24px 24px;
+  border-radius: 18px;
+  box-shadow: inset 0 0 0 1px rgba(129,140,248,.2);
+}
+html[data-theme="dark"] .board-page .stage-wrap {
+  background-color: #14161f;
+  background-image: radial-gradient(circle, rgba(165,180,252,.2) 1.2px, transparent 1.4px);
+}
+/* ===== PART 7: bigger, easier-to-read interface ===== */
+.board-page .topbar { padding: 10px 18px; gap: 16px; border-radius: 20px; }
+.board-page .topbar .brand { font-size: 28px; padding-right: 16px; }
+.board-page .topbar h1 { font-size: 20px; max-width: 26vw; }
+.board-page .topbar .status { font-size: 15px; font-weight: 600; padding: 8px 16px; }
+.board-page .topbar .avatar {
+  width: 42px; height: 42px; font-size: 17px; font-weight: 700;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.board-page .topbar > button:last-child { height: 46px; padding: 0 22px; font-size: 16px; border-radius: 999px; }
+
+.board-page .rb-menubtn { width: 48px; height: 48px; border-radius: 14px; }
+.board-page .rb-menubtn svg { width: 24px; height: 24px; }
+.board-page .rb-menu { width: 260px; }
+.board-page .rb-menu .rb-item { font-size: 16px; padding: 11px 12px; }
+.board-page .rb-menu .rb-item svg { width: 20px; height: 20px; }
+
+/* toolbar */
+.board-page .rb-bar { top: 96px !important; }
+.board-page .rb-root .rb-bar { padding: 8px; border-radius: 20px; max-height: calc(100vh - 200px); }
+.board-page .rb-root .rb-btn { width: 44px; height: 44px; border-radius: 12px; }
+.board-page .rb-root .rb-btn svg { width: 22px; height: 22px; }
+.board-page .rb-root .rb-hot { font-size: 10px; right: 5px; bottom: 3px; }
+.board-page .rb-root .rb-btn.rb-zlevel { width: 64px; font-size: 14px; }
+
+/* properties panel */
+.board-page .rb-root .rb-panel,
+.board-page .rb-root .rb-expand { top: 96px; left: 98px; }
+.board-page .rb-root .rb-panel { width: 270px; padding: 18px; gap: 20px; max-height: calc(100vh - 210px); }
+.board-page .rb-root .rb-ptitle { font-size: 14px; }
+.board-page .rb-title { font-size: 13px; }
+.board-page .rb-root .rb-preset { height: 44px; }
+.board-page .rb-root .rb-fill { font-size: 14px; padding: 10px 4px; }
+.board-page .rb-root .rb-badge { font-size: 13px; }
+.board-page .rb-root .rb-colors { grid-template-columns: repeat(5, 34px); gap: 10px; }
+.board-page .rb-root .rb-swatch { width: 34px; height: 34px; }
+.board-page .rb-root .rb-rainbow { width: 30px; height: 30px; }
+.board-page .rb-root .rb-collapse { width: 30px; height: 30px; }
+.board-page .rb-root .rb-expand { height: 44px; }
+.board-page .rb-delete { height: 44px; font-size: 15px; }
+
+/* bottom palette and corner pills */
+.board-page .rb-root .rb-palette { padding: 10px 18px; gap: 10px; bottom: 18px; }
+.board-page .rb-root .rb-palette .rb-swatch { width: 38px; height: 38px; }
+.board-page .rb-root .rb-palette .rb-rainbow { width: 34px; height: 34px; }
+.board-page .rb-root .rb-left { left: 292px; }
+.board-page .rb-toast { bottom: 100px; }
+
+@media (max-width: 1100px) {
+  .board-page .rb-root .rb-palette { bottom: 84px; }
+  .board-page .rb-toast { bottom: 156px; }
+}
+@media (max-width: 700px) {
+  .board-page .topbar .brand { display: none; }
+  .board-page .topbar h1 { font-size: 16px; max-width: 28vw; }
+  .board-page .topbar .avatar { width: 36px; height: 36px; font-size: 15px; }
+  .board-page .topbar > button:last-child { height: 42px; padding: 0 14px; font-size: 14px; }
+  .board-page .rb-root .rb-btn { width: 40px; height: 40px; }
+  .board-page .rb-root .rb-left { left: 190px; }
+  .board-page .rb-root .rb-palette { bottom: 76px; }
+  .board-page .rb-root .rb-panel { top: auto; bottom: 140px; left: 50%; width: min(270px, calc(100vw - 90px)); }
+  .board-page .rb-root .rb-expand { top: auto; bottom: 140px; left: 72px; }
+}

@@ -68,15 +68,108 @@ export function drawElement(ctx, el) {
   ctx.restore();
 }
 
+// ---- butter-paper board: very light cream with soft polka dots ----
+const PAPER = "#fbf7ea";
+const DOT = "rgba(120, 105, 80, 0.22)";
+const DOT_GAP = 28;   // board units between dots
+const DOT_R = 1.7;    // dot radius in board units
+let inkLayer = null;  // scratch canvas, only used while erasing
+
+const isEraser = (el) =>
+  el && el.type === "stroke" && el.data && String(el.data.color).toLowerCase() === "#ffffff";
+
+function drawDots(ctx, view, cw, ch) {
+  const x0 = -view.x / view.s, y0 = -view.y / view.s;
+  const w = cw / view.s, h = ch / view.s;
+  let gap = DOT_GAP;
+  while ((w / gap) * (h / gap) > 6000) gap *= 2;   // stay fast when zoomed far out
+  const r = Math.max(DOT_R, 0.9 / view.s);
+  ctx.fillStyle = DOT;
+  ctx.beginPath();
+  for (let x = Math.floor(x0 / gap) * gap; x < x0 + w + gap; x += gap)
+    for (let y = Math.floor(y0 / gap) * gap; y < y0 + h + gap; y += gap) {
+      ctx.moveTo(x + r, y);
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+    }
+  ctx.fill();
+}
+// ---- soft rainbow wash + fine wave lines, painted on the paper ----
+let washCache = null;
+
+function buildWash(cw, ch) {
+  const c = document.createElement("canvas");
+  c.width = cw; c.height = ch;
+  const g = c.getContext("2d");
+  const dpr = window.devicePixelRatio || 1;
+  const R = Math.max(cw, ch);
+
+  const blob = (x, y, r, rgba) => {
+    const grad = g.createRadialGradient(x, y, 0, x, y, r);
+    grad.addColorStop(0, rgba);
+    grad.addColorStop(1, "rgba(255,255,255,0)");
+    g.fillStyle = grad;
+    g.fillRect(0, 0, cw, ch);
+  };
+  blob(cw * 0.12, ch * 0.18, R * 0.55, "rgba(255,120,170,0.38)");
+  blob(cw * 0.88, ch * 0.12, R * 0.5,  "rgba(255,210,90,0.38)");
+  blob(cw * 0.85, ch * 0.88, R * 0.55, "rgba(90,200,255,0.38)");
+  blob(cw * 0.15, ch * 0.9,  R * 0.5,  "rgba(130,230,170,0.38)");
+  blob(cw * 0.5,  ch * 0.5,  R * 0.4,  "rgba(190,150,255,0.22)");
+
+  const lines = (deg, rgba) => {
+    g.save();
+    g.translate(cw / 2, ch / 2);
+    g.rotate((deg * Math.PI) / 180);
+    g.strokeStyle = rgba;
+    g.lineWidth = 2 * dpr;
+    const span = Math.hypot(cw, ch);
+    g.beginPath();
+    for (let x = -span; x < span; x += 7 * dpr) { g.moveTo(x, -span); g.lineTo(x, span); }
+    g.stroke();
+    g.restore();
+  };
+  lines(10, "rgba(40,120,255,0.10)");
+  lines(14, "rgba(255,140,40,0.10)");
+  return c;
+}
+
+function drawWash(ctx, cw, ch) {
+  if (!washCache || washCache.width !== cw || washCache.height !== ch) washCache = buildWash(cw, ch);
+  ctx.drawImage(washCache, 0, 0);
+}
+
 // Sticky notes are DOM elements, so they are not drawn here.
 // view maps board units to canvas pixels: pixel = unit * s + (x, y)
 export function renderAll(ctx, elements, previews, view = { s: 1, x: 0, y: 0 }) {
+  const cw = ctx.canvas.width, ch = ctx.canvas.height;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  ctx.fillStyle = PAPER;
+  ctx.fillRect(0, 0, cw, ch);
+  drawWash(ctx, cw, ch);
   ctx.setTransform(view.s, 0, 0, view.s, view.x, view.y);
-  for (const el of elements) if (el.type !== "note") drawElement(ctx, el);
-  for (const p of previews) drawElement(ctx, p);
+  drawDots(ctx, view, cw, ch);
+
+  const items = elements.filter((el) => el.type !== "note").concat(previews);
+  if (!items.some(isEraser)) {
+    for (const el of items) drawElement(ctx, el);
+    return;
+  }
+
+  // Eraser strokes are white: cut them out of the ink so the paper and dots show through
+  if (!inkLayer) inkLayer = document.createElement("canvas");
+  if (inkLayer.width !== cw || inkLayer.height !== ch) { inkLayer.width = cw; inkLayer.height = ch; }
+  const lc = inkLayer.getContext("2d");
+  lc.setTransform(1, 0, 0, 1, 0, 0);
+  lc.clearRect(0, 0, cw, ch);
+  lc.setTransform(view.s, 0, 0, view.s, view.x, view.y);
+  for (const el of items) {
+    lc.globalCompositeOperation = isEraser(el) ? "destination-out" : "source-over";
+    drawElement(lc, el);
+  }
+  lc.globalCompositeOperation = "source-over";
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(inkLayer, 0, 0);
+  ctx.setTransform(view.s, 0, 0, view.s, view.x, view.y);   // exportPng relies on this
 }
 
 // The W x H area, stretched to include anything drawn outside it

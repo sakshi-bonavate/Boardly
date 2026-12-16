@@ -68,12 +68,47 @@ label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
 .layer { position: absolute; inset: 0; pointer-events: none; }
 .layer.cursors { z-index: 5; }
 
-.note { position: absolute; pointer-events: auto; display: flex; flex-direction: column; border-radius: 4px; box-shadow: 0 3px 8px rgba(0,0,0,.25); color: #222; z-index: 2; }
-.note-head { height: 22%; min-height: 14px; display: flex; align-items: center; justify-content: space-between; padding: 0 4%; background: rgba(0,0,0,.08); touch-action: none; }
-.note-colors { display: flex; gap: 3px; }
-.note-colors button, .note-del { padding: 0; border: 1px solid rgba(0,0,0,.3); border-radius: 50%; width: 1.1cqw; height: 1.1cqw; min-width: 12px; min-height: 12px; }
-.note-del { background: transparent; color: #222; line-height: 1; display: grid; place-items: center; border: 0; font-size: 1.6cqw; }
-.note textarea { flex: 1; width: 100%; resize: none; border: 0; background: transparent; color: #222; font-size: 1.25cqw; padding: 4%; border-radius: 0 0 4px 4px; }
+/* ===== STICKY NOTE (changed) ===== */
+.note { position: absolute; pointer-events: auto; display: flex; flex-direction: column; color: #2b2b2b; z-index: 2; }
+
+/* sage green sheet, tilted behind the note */
+.note-sheet {
+  position: absolute; inset: -.9cqw -1.1cqw; z-index: 0; pointer-events: none;
+  border-radius: 2px; transform: rotate(-4deg);
+  background:
+    repeating-linear-gradient(115deg, rgba(255,255,255,.05) 0 .6cqw, rgba(0,0,0,.04) .6cqw 1.2cqw),
+    linear-gradient(150deg, #8b9372, #6d7659);
+  box-shadow: 0 .4cqw 1cqw rgba(0,0,0,.22);
+}
+
+/* cream paper (colour set in Note.jsx) with a fine paper grain */
+.note-paper {
+  position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: hidden;
+  border-radius: 2px; background: #f6eedb; box-shadow: 0 .5cqw 1.2cqw rgba(0,0,0,.25);
+}
+.note-paper::before {
+  content: ""; position: absolute; inset: 0; opacity: .55;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .45  0 0 0 0 .38  0 0 0 0 .25  0 0 0 .35 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+
+/* green watercolour wash down the right edge */
+.note-wash { position: absolute; top: 0; right: 0; width: 42%; height: 100%; display: block; }
+
+/* gold wire binder clip: sits on the top edge, above the colour dots */
+.note-clip {
+  position: absolute; top: -4.8cqw; left: 50%; width: 4.2cqw; height: auto;
+  transform: translateX(-50%); z-index: 3; pointer-events: none;
+  filter: drop-shadow(0 .2cqw .3cqw rgba(0,0,0,.3));
+}
+
+.note-head { position: relative; z-index: 1; height: 22%; min-height: 22px; display: flex; align-items: center; justify-content: space-between; gap: .4cqw; padding: 1.9cqw 3% 0; border-radius: 2px 2px 0 0; touch-action: none; }
+.note-colors { display: flex; gap: .45cqw; min-width: 0; }
+.note-colors button, .note-del { padding: 0; border: 1px solid rgba(0,0,0,.3); border-radius: 50%; width: 1.35cqw; height: 1.35cqw; min-width: 14px; min-height: 14px; flex: none; }
+.note-del { background: transparent; color: #2b2b2b; line-height: 1; display: grid; place-items: center; border: 0; font-size: 2.2cqw; width: 2.2cqw; height: 2.2cqw; min-width: 20px; min-height: 20px; }
+.note textarea { position: relative; z-index: 1; flex: 1; width: 100%; resize: none; border: 0; background: transparent; color: #2b2b2b; font-family: "Segoe Print", "Bradley Hand", "Chalkboard SE", "Comic Sans MS", cursive; font-size: 1.7cqw; line-height: 1.35; padding: 4% 30% 4% 5%; border-radius: 0 0 2px 2px; }
+.note textarea:focus-visible { outline: 2px solid rgba(0,0,0,.2); outline-offset: -3px; }
+/* ===== end sticky note ===== */
+
 .text-input { position: absolute; pointer-events: auto; background: rgba(255,255,255,.85); border: 1px dashed var(--primary); border-radius: 4px; padding: 0 4px; min-width: 8cqw; font-family: sans-serif; z-index: 3; }
 
 .cursor { position: absolute; transform: translate(-3px, -3px); }
@@ -90,4 +125,4 @@ label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
 .members .row { display: flex; gap: 6px; }
 .note-msg { font-size: 13px; color: var(--ok); }
 
-@media (max-width: 720px) { .dash { grid-template-columns: 1fr; } }
+@media (max-width: 700px) { .dash { grid-template-columns: 1fr; } }

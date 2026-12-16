@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
 import {
-  Pencil, Highlighter, Minus, MoveRight, Square, Circle, Type, StickyNote, Eraser,
+  Maximize, Hand, Pencil, Highlighter, Minus, MoveRight, Square, Circle, Type, StickyNote, Eraser,
   RotateCcw, RotateCw, Download, SlidersHorizontal, ChevronLeft, ChevronRight, ZoomIn, ZoomOut,
+  Timer, Smile, Eye, EyeOff, Expand, MessageSquare, Share2, Grid3x3, PartyPopper, HelpCircle,
 } from "lucide-react";
 import "./Toolbar.css";
 
 // ids must match Board.jsx (arrow and marker are handled there)
 const TOOLS = [
+  { id: "hand", label: "Hand (pan)", hot: "g", Icon: Hand },
   { id: "pen", label: "Pen", hot: "p", Icon: Pencil },
   { id: "marker", label: "Highlighter", hot: "h", Icon: Highlighter },
   { id: "line", label: "Line", hot: "l", Icon: Minus },
@@ -21,7 +23,7 @@ const GAP_BEFORE = new Set(["line", "text", "eraser"]);
 const FILLABLE = new Set(["rect", "ellipse"]);
 
 //  Properties panel values
-const COLORS = ["#000000", "#e11d48", "#2563eb", "#059669", "#d97706", "#9333ea"];
+const COLORS = ["#000000", "#f472b6", "#fb923c", "#facc15", "#4ade80", "#22d3ee", "#60a5fa", "#818cf8", "#c084fc"];
 const WIDTHS = [
   { value: 2, bar: 1.5, label: "Thin (2px)" },
   { value: 5, bar: 3, label: "Medium (5px)" },
@@ -33,11 +35,31 @@ const STYLES = [
   { id: "dotted", label: "Dotted", dash: "1.5 4" },
 ];
 const FILLS = [{ id: "none", label: "Outline" }, { id: "semi", label: "Semi" }, { id: "solid", label: "Solid" }];
+const EMOJIS = ["👍", "❤️", "🎉", "😂", "🔥"];
 
 export default function Toolbar({ tool, setTool, color, setColor, size, setSize, dash, setDash, fill, setFill,
   canEdit, undo, redo, canUndo, canRedo, onExport,
-  zoom, onZoomIn, onZoomOut, onZoomReset }) {
+  zoom, onZoomIn, onZoomOut, onZoomReset, onFitContent }) {
   const [showProps, setShowProps] = useState(true);
+  const [menu, setMenu] = useState(null);      // "timer" | "react" | null
+  const [seconds, setSeconds] = useState(0);
+  const [focus, setFocus] = useState(false);
+  const [floating, setFloating] = useState([]);
+
+  // countdown timer
+  useEffect(() => {
+    if (seconds <= 0) return;
+    const t = setTimeout(() => setSeconds((s) => s - 1), 1000);
+    return () => clearTimeout(t);
+  }, [seconds]);
+
+  const toggleMenu = (name) => setMenu((m) => (m === name ? null : name));
+  const react = (emoji) =>
+    setFloating((f) => [...f, { key: Date.now() + Math.random(), emoji }]);
+  const fullScreen = () =>
+    document.fullscreenElement
+      ? document.exitFullscreen()
+      : document.documentElement.requestFullscreen();
 
   // single-letter shortcuts
   useEffect(() => {
@@ -57,6 +79,67 @@ export default function Toolbar({ tool, setTool, color, setColor, size, setSize,
 
   return (
     <div className="rb-root">
+      <div className="rb-extra">
+        <button className="rb-btn" title="Chat" aria-label="Chat"
+          onClick={() => document.querySelector(".chat-fab")?.click()}>
+          <MessageSquare size={18} />
+        </button>
+        <button className="rb-btn" title="Share" aria-label="Share"
+          onClick={() => document.querySelector(".tb-share")?.click()}>
+          <Share2 size={18} />
+        </button>
+        <button className="rb-btn" title="Grid" aria-label="Grid"
+          onClick={() => document.documentElement.classList.toggle("rb-grid")}>
+          <Grid3x3 size={18} />
+        </button>
+        <button className="rb-btn" title="Confetti" aria-label="Confetti"
+          onClick={() => ["🎉", "✨", "🎊"].forEach((e, i) => setTimeout(() => react(e), i * 150))}>
+          <PartyPopper size={18} />
+        </button>
+        <button className="rb-btn" title="Shortcuts" aria-label="Shortcuts"
+          onClick={() => alert(TOOLS.map((t) => `${t.hot.toUpperCase()}: ${t.label}`).join("\n"))}>
+          <HelpCircle size={18} />
+        </button>
+        <button className="rb-btn" title="Timer" aria-label="Timer" onClick={() => toggleMenu("timer")}>
+          <Timer size={18} />
+        </button>
+        {seconds > 0 && (
+          <button className="rb-time" title="Stop timer" onClick={() => setSeconds(0)}>
+            {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}
+          </button>
+        )}
+        <button className="rb-btn" title="Reactions" aria-label="Reactions" onClick={() => toggleMenu("react")}>
+          <Smile size={18} />
+        </button>
+        <button className={`rb-btn ${focus ? "rb-on" : ""}`} title="Focus mode" aria-label="Focus mode"
+          onClick={() => setFocus((v) => !v)}>
+          {focus ? <EyeOff size={18} /> : <Eye size={18} />}
+        </button>
+        <button className="rb-btn" title="Full screen" aria-label="Full screen" onClick={fullScreen}>
+          <Expand size={18} />
+        </button>
+      </div>
+
+      {menu && (
+        <div className="rb-drop">
+          {menu === "timer"
+            ? [1, 3, 5].map((m) => (
+                <button key={m} className="rb-btn"
+                  onClick={() => { setSeconds(m * 60); setMenu(null); }}>{m}m</button>
+              ))
+            : EMOJIS.map((e) => (
+                <button key={e} className="rb-btn" onClick={() => react(e)}>{e}</button>
+              ))}
+        </div>
+      )}
+
+      {floating.map(({ key, emoji }) => (
+        <span key={key} className="rb-float"
+          onAnimationEnd={() => setFloating((f) => f.filter((x) => x.key !== key))}>
+          {emoji}
+        </span>
+      ))}
+
       <div className="rb-bar" role="toolbar" aria-label="Drawing tools">
         {TOOLS.map(({ id, label, hot, Icon }) => (
           <span key={id} className="rb-slot">
@@ -71,7 +154,22 @@ export default function Toolbar({ tool, setTool, color, setColor, size, setSize,
         ))}
       </div>
 
-      {canEdit && (showProps ? (
+      {canEdit && !focus && (
+        <div className="rb-palette" role="group" aria-label="Colors">
+          {COLORS.map((c) => (
+            <button key={c} className={`rb-swatch ${color.toLowerCase() === c ? "rb-on" : ""}`}
+              aria-label={`Color ${c}`} aria-pressed={color.toLowerCase() === c} onClick={() => setColor(c)}>
+              <span className="rb-dot" style={{ background: c }} />
+            </button>
+          ))}
+          <label className="rb-rainbow" title="Custom color">
+            <input type="color" value={color} onChange={(e) => setColor(e.target.value)}
+              aria-label="Choose custom color" />
+          </label>
+        </div>
+      )}
+
+      {canEdit && !focus && (showProps ? (
         <aside className="rb-panel" aria-label="Tool properties">
           <div className="rb-phead">
             <div className="rb-ptitle-wrap">
@@ -80,22 +178,6 @@ export default function Toolbar({ tool, setTool, color, setColor, size, setSize,
             </div>
             <button className="rb-collapse" onClick={() => setShowProps(false)}
               aria-label="Collapse properties" title="Collapse properties"><ChevronLeft size={14} /></button>
-          </div>
-
-          <div className="rb-section">
-            <span className="rb-title">Colors</span>
-            <div className="rb-colors">
-              {COLORS.map((c) => (
-                <button key={c} className={`rb-swatch ${color.toLowerCase() === c ? "rb-on" : ""}`}
-                  aria-label={`Color ${c}`} aria-pressed={color.toLowerCase() === c} onClick={() => setColor(c)}>
-                  <span className="rb-dot" style={{ background: c }} />
-                </button>
-              ))}
-              <label className="rb-rainbow" title="Custom color">
-                <input type="color" value={color} onChange={(e) => setColor(e.target.value)}
-                  aria-label="Choose custom color" />
-              </label>
-            </div>
           </div>
 
           <div className="rb-section">
@@ -163,6 +245,9 @@ export default function Toolbar({ tool, setTool, color, setColor, size, setSize,
         </button>
         <button className="rb-btn rb-zstep" onClick={onZoomIn} aria-label="Zoom in" title="Zoom in (Ctrl +)">
           <ZoomIn size={17} />
+        </button>
+        <button className="rb-btn" onClick={onFitContent} aria-label="Fit to content" title="Fit to content">
+          <Maximize size={17} />
         </button>
       </div>
 

@@ -8,8 +8,11 @@ import Toolbar from "../components/Toolbar";
 import Note from "../components/Note";
 import SharePanel from "../components/SharePanel";
 import BoardMenu from "../components/BoardMenu";
+import ChatPanel from "../components/ChatPanel";
 import useTheme from "../useTheme";
 import "../boardlight.css";
+import "../animations.css";
+import "../topbar.css";
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
@@ -44,6 +47,7 @@ export default function Board() {
   const [confirmClear, setConfirmClear] = useState(false);
   const [theme, setTheme] = useTheme();
   const [toast, setToast] = useState("");
+  const [sock, setSock] = useState(null);   // socket for the chat panel
   const fileInputRef = useRef(null);
   const [, bump] = useState(0);
 
@@ -132,6 +136,33 @@ export default function Board() {
 
   const resetView = useCallback(() => applyView({ zoom: 1, cx: W / 2, cy: H / 2 }), [applyView]);
 
+  // zoom to the bounding box of everything on the board
+  const fitContent = useCallback(() => {
+    const els = elementsRef.current;
+    let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+    const add = (x, y, pad = 0) => {
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+      x1 = Math.min(x1, x - pad); y1 = Math.min(y1, y - pad);
+      x2 = Math.max(x2, x + pad); y2 = Math.max(y2, y + pad);
+    };
+    for (const el of els) {
+      const d = el.data || {};
+      const pad = (d.size || 4) / 2;
+      if (el.type === "stroke") (d.points || []).forEach(([x, y]) => add(x, y, pad));
+      else if (el.type === "shape") { add(d.x1, d.y1, pad); add(d.x2, d.y2, pad); }
+      else if (el.type === "text") {
+        const fs = d.fontSize || 20;
+        add(d.x, d.y); add(d.x + (d.text || "").length * fs * 0.6, d.y + fs * 1.3);
+      } else if (el.type === "note") { add(d.x, d.y); add(d.x + NOTE_W, d.y + NOTE_H); }
+    }
+    if (!Number.isFinite(x1)) return resetView();   // empty board: fit to screen
+    const box = boxRef.current;
+    const base = Math.min(box.w / W, box.h / H) || 1;
+    const bw = Math.max(x2 - x1, 60), bh = Math.max(y2 - y1, 60);
+    const target = Math.min((box.w * 0.75) / bw, (box.h * 0.75) / bh);
+    applyView({ zoom: target / base, cx: (x1 + x2) / 2, cy: (y1 + y2) / 2 });
+  }, [applyView, resetView]);
+
   // keep the canvas at the window's real pixel size, so zoomed lines stay sharp
   useLayoutEffect(() => {
     const el = wrapRef.current;
@@ -204,6 +235,7 @@ export default function Board() {
     let alive = true;
     const s = io(API, { auth: { token } });
     socketRef.current = s;
+    setSock(s);
 
     s.on("connect", () => {
       s.emit("room:join", id, async (res) => {
@@ -264,6 +296,8 @@ export default function Board() {
     const s = socketRef.current;
     if (!s) return resolve(null);
     s.timeout(5000).emit("element:add", { type, data }, (err, el) => {
+      //if (err || !el || !el._id) return resolve(null);
+      if (err || !el || !el._id) console.log("SAVE FAILED:", err, el);
       if (err || !el || !el._id) return resolve(null);
       setEls((p) => [...p.filter((x) => x._id !== el._id), el]);
       resolve(el);
@@ -388,7 +422,8 @@ export default function Board() {
         return;
       }
     }
-    if (e.button === 1 || (e.button === 0 && spaceRef.current)) {
+    // middle mouse, Space + drag, or the Hand tool: move the view
+    if (e.button === 1 || (e.button === 0 && (spaceRef.current || tool === "hand"))) {
       e.preventDefault();
       e.currentTarget.setPointerCapture(e.pointerId);
       panRef.current = { id: e.pointerId, at: local(e) };
@@ -585,24 +620,28 @@ export default function Board() {
   return (
     <div className="board-page">
       <header className="topbar">
-        <BoardMenu theme={theme} setTheme={setTheme} canEdit={canEdit}
-          onPeople={() => setPanel(true)} onSave={saveBoard} onOpen={() => fileInputRef.current?.click()}
-          onShare={shareBoard} onEmbed={embedBoard}
-          onClear={() => setConfirmClear(true)} onLogout={logout} />
-        <h1 className="ellipsis">{room?.name || "Loading..."}</h1>
-        <span className={`status ${status}`} role="status">
-          {status === "live" ? "● Live" : status === "offline" ? "● Offline, reconnecting" : status === "error" ? "● Error" : "● Connecting"}
-        </span>
-        <div className="grow" />
-        <div className="presence" aria-label={`${peopleLabel} here`}>
-          {presence.slice(0, 6).map((u) => (
-            <span key={u.id} className="avatar" style={{ background: colorFor(u.name) }} title={u.name}>
-              {u.name[0]?.toUpperCase()}
-            </span>
-          ))}
-          {presence.length > 6 && <span className="avatar more">+{presence.length - 6}</span>}
+        <div className="tb-left">
+          <BoardMenu theme={theme} setTheme={setTheme} canEdit={canEdit}
+            onPeople={() => setPanel(true)} onSave={saveBoard} onOpen={() => fileInputRef.current?.click()}
+            onShare={shareBoard} onEmbed={embedBoard}
+            onClear={() => setConfirmClear(true)} onLogout={logout} />
+          <span className="brand">Boardly</span>
+          <h1 className="ellipsis">{room?.name || "Loading..."}</h1>
+          <span className={`status ${status}`} role="status">
+            {status === "live" ? "● Live" : status === "offline" ? "● Offline, reconnecting" : status === "error" ? "● Error" : "● Connecting"}
+          </span>
         </div>
-        <button onClick={() => setPanel((v) => !v)} aria-expanded={panel}>Share & members</button>
+        <div className="tb-right">
+          <div className="presence" aria-label={`${peopleLabel} here`}>
+            {presence.slice(0, 6).map((u) => (
+              <span key={u.id} className="avatar" style={{ background: colorFor(u.name) }} title={u.name}>
+                {u.name[0]?.toUpperCase()}
+              </span>
+            ))}
+            {presence.length > 6 && <span className="avatar more">+{presence.length - 6}</span>}
+          </div>
+          <button className="tb-share" onClick={() => setPanel((v) => !v)} aria-expanded={panel}>Share & members</button>
+        </div>
       </header>
 
       {!canEdit && role && (
@@ -616,7 +655,8 @@ export default function Board() {
         canEdit={canEdit} undo={undo} redo={redo}
         canUndo={undoRef.current.length > 0} canRedo={redoRef.current.length > 0}
         onExport={doExport}
-        zoom={cam.zoom} onZoomIn={() => zoomAt(1.25)} onZoomOut={() => zoomAt(0.8)} onZoomReset={resetView} />
+        zoom={cam.zoom} onZoomIn={() => zoomAt(1.25)} onZoomOut={() => zoomAt(0.8)} onZoomReset={resetView}
+        onFitContent={fitContent} />
 
       {/* the canvas fills the window; .stage is the W x H area that notes, text and cursors are placed in */}
       <div ref={wrapRef} className={`stage-wrap tool-${canEdit ? tool : "none"}${spaceDown ? " panning" : ""}`}
@@ -679,6 +719,8 @@ export default function Board() {
         <SharePanel room={room} role={role} onClose={() => setPanel(false)}
           onChanged={() => api(`/api/rooms/${id}`).then((r) => setRoom(r.room)).catch(() => {})} />
       )}
+
+      {sock && <ChatPanel socket={sock} />}
     </div>
   );
 }

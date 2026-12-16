@@ -162,3 +162,6 @@
 .board-page .panel button { background: rgba(255,255,255,.9); color: #23272b; border: 1px solid rgba(35,39,43,.15); border-radius: 10px; }
 .board-page .panel button.primary { background: #23272b; color: #fff; border-color: #23272b; }
 .board-page .panel input, .board-page .panel select { background: rgba(35,39,43,.05); color: #23272b; border: 1px solid rgba(35,39,43,.12); }
+.board-page .board-canvas { filter: none !important; }
+.board-page .rb-bar { z-index: 40; top: 78px !important; }
+.board-page .rb-panel { z-index: 30; }
