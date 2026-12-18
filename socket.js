@@ -128,6 +128,17 @@ module.exports = (io) => {
         await ChatMessage.create({ room: roomId, userId: String(socket.data.user._id), ...msg });
       } catch (e) { console.error(e.message); }
     });
+    // Emoji reactions and confetti: not saved, just shown to everyone else in the room
+    let lastReact = 0;
+    socket.on("reaction:send", ({ kind, emoji } = {}) => {
+      if (!socket.data.roomId) return;
+      if (kind !== "emoji" && kind !== "confetti") return;
+      const now = Date.now();
+      if (now - lastReact < 200) return;
+      lastReact = now;
+      const e = typeof emoji === "string" ? emoji.slice(0, 8) : "";
+      socket.to(socket.data.roomId).emit("reaction", { kind, emoji: e, from: socket.data.user.name });
+    });
 
     socket.on("disconnect", () => {
       const rid = socket.data.roomId;
