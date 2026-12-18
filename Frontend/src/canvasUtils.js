@@ -5,6 +5,8 @@ export const H = 900;
 export const NOTE_W = 200;
 export const NOTE_H = 160;
 export const NOTE_COLORS = ["#fff176", "#ffab91", "#a5d6a7", "#81d4fa", "#ce93d8"];
+// same handwriting stack as the sticky notes (see .note textarea in the CSS)
+export const NOTE_FONT = '"Segoe Print", "Bradley Hand", "Chalkboard SE", "Comic Sans MS", cursive';
 
 function dashFor(d) {
   const s = d.size || 2;
@@ -61,7 +63,7 @@ export function drawElement(ctx, el) {
       ctx.stroke();
     }
   } else if (el.type === "text") {
-    ctx.font = `${d.fontSize || 24}px sans-serif`;
+    ctx.font = `${d.fontSize || 24}px ${NOTE_FONT}`;
     ctx.textBaseline = "top";
     ctx.fillText(d.text, d.x, d.y);
   }
@@ -186,7 +188,7 @@ function boundsOf(ctx, elements) {
     if (type === "stroke") for (const p of d.points || []) add(p[0], p[1], pad);
     else if (type === "shape") { add(d.x1, d.y1, pad); add(d.x2, d.y2, pad); }
     else if (type === "text") {
-      ctx.font = `${d.fontSize || 24}px sans-serif`;
+      ctx.font = `${d.fontSize || 24}px ${NOTE_FONT}`;
       add(d.x, d.y);
       add(d.x + ctx.measureText(d.text).width, d.y + (d.fontSize || 24) * 1.3);
     } else if (type === "note") { add(d.x, d.y); add(d.x + NOTE_W, d.y + NOTE_H); }
@@ -221,7 +223,7 @@ export function exportPng(elements, name) {
     ctx.fillStyle = color;
     ctx.fillRect(x, y, NOTE_W, NOTE_H);
     ctx.fillStyle = "#222";
-    ctx.font = "20px sans-serif";
+    ctx.font = `20px ${NOTE_FONT}`;
     ctx.textBaseline = "top";
     wrapText(ctx, text, NOTE_W - 24).slice(0, 5).forEach((l, i) => ctx.fillText(l, x + 12, y + 40 + i * 24));
   }

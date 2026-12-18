@@ -20,6 +20,7 @@ const r1 = (v) => Math.round(v * 10) / 10;
 // Zoom is relative to "fit": 1 means the whole W x H area fits the window.
 const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 8;
+const DEFAULT_ZOOM = 0.8;
 // Where the board sits on screen: screen = world * s + (x, y)
 const camera = (view, box) => {
   const s = (Math.min(box.w / W, box.h / H) || 1) * view.zoom;
@@ -157,7 +158,7 @@ export default function Board() {
   const textRef = useRef(null);
   const latest = useRef({});
   const wrapRef = useRef(null);
-  const viewRef = useRef({ zoom: 1, cx: W / 2, cy: H / 2 });   // my own zoom/pan, not shared
+  const viewRef = useRef({ zoom: DEFAULT_ZOOM, cx: W / 2, cy: H / 2 });   // my own zoom/pan, not shared
   const boxRef = useRef({ w: 0, h: 0 });
   const panRef = useRef(null);       // mouse drag that is moving the view
   const dragRef = useRef(null);      // drag that is moving a selected item
@@ -166,7 +167,7 @@ export default function Board() {
   const tapRef = useRef(null);       // pointer that will place a text box or note
   const spaceRef = useRef(false);
   const overRef = useRef(false);
-  const [cam, setCam] = useState(() => camera({ zoom: 1, cx: W / 2, cy: H / 2 }, { w: W, h: H }));
+  const [cam, setCam] = useState(() => camera({ zoom: DEFAULT_ZOOM, cx: W / 2, cy: H / 2 }, { w: W, h: H }));
   const [spaceDown, setSpaceDown] = useState(false);
 
   // ---------- rendering ----------
@@ -227,7 +228,7 @@ export default function Board() {
     applyView({ ...v, cx: v.cx - dx / s, cy: v.cy - dy / s });
   }, [applyView]);
 
-  const resetView = useCallback(() => applyView({ zoom: 1, cx: W / 2, cy: H / 2 }), [applyView]);
+  const resetView = useCallback(() => applyView({ zoom: ZOOM_DEFAULT, cx: W / 2, cy: H / 2 }), [applyView]);
 
   // zoom to the bounding box of everything on the board
   const fitContent = useCallback(() => {
@@ -377,6 +378,7 @@ export default function Board() {
     s.on("cursor:left", (cid) => setCursors((p) => { const n = { ...p }; delete n[cid]; return n; }));
 
     s.on("role", (r) => setRole(r));
+    s.on("reaction", (r) => window.dispatchEvent(new CustomEvent("boardly:reaction",{detail: r})))
     s.on("kicked", () => { setError("You were removed from this board."); setStatus("error"); });
 
     return () => { alive = false; cancelAnimationFrame(rafRef.current); s.disconnect(); };
@@ -861,7 +863,8 @@ export default function Board() {
         canUndo={undoRef.current.length > 0} canRedo={redoRef.current.length > 0}
         onExport={doExport}
         zoom={cam.zoom} onZoomIn={() => zoomAt(1.25)} onZoomOut={() => zoomAt(0.8)} onZoomReset={resetView}
-        onFitContent={fitContent} />
+        onFitContent={fitContent} 
+        onReact={(r) => emit("reaction:send",r)} />
 
       
       {/* the canvas fills the window; .stage is the W x H area that notes, text and cursors are placed in */}

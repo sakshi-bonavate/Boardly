@@ -52,10 +52,11 @@ const STYLES = [
 ];
 const FILLS = [{ id: "none", label: "Outline" }, { id: "semi", label: "Semi" }, { id: "solid", label: "Solid" }];
 const EMOJIS = ["👍", "❤️", "🎉", "😂", "🔥"];
+const CONFETTI = ["🎉", "✨", "🎊"];
 
 export default function Toolbar({ tool, setTool, color, setColor, size, setSize, dash, setDash, fill, setFill,
   canEdit, undo, redo, canUndo, canRedo, onExport,
-  zoom, onZoomIn, onZoomOut, onZoomReset, onFitContent }) {
+  zoom, onZoomIn, onZoomOut, onZoomReset, onFitContent, onReact }) {
   const [showProps, setShowProps] = useState(true);
   const [menu, setMenu] = useState(null);      // "timer" | "react" | null
   const [seconds, setSeconds] = useState(0);
@@ -74,8 +75,34 @@ export default function Toolbar({ tool, setTool, color, setColor, size, setSize,
   }, [seconds]);
 
   const toggleMenu = (name) => setMenu((m) => (m === name ? null : name));
-  const react = (emoji) =>
+
+  // just shows a floating emoji on this screen
+  const showReaction = (emoji) =>
     setFloating((f) => [...f, { key: Date.now() + Math.random(), emoji }]);
+  const showConfetti = () =>
+    CONFETTI.forEach((e, i) => setTimeout(() => showReaction(e), i * 150));
+
+  // my own reaction: show it here and tell everyone else on the board
+  const react = (emoji) => {
+    showReaction(emoji);
+    onReact?.({ kind: "emoji", emoji });
+  };
+  const confetti = () => {
+    showConfetti();
+    onReact?.({ kind: "confetti" });
+  };
+
+  // reactions from other people (Board.jsx forwards them as a window event)
+  useEffect(() => {
+    const onRemote = (ev) => {
+      const r = ev.detail || {};
+      if (r.kind === "confetti") showConfetti();
+      else if (r.emoji) showReaction(r.emoji);
+    };
+    window.addEventListener("boardly:reaction", onRemote);
+    return () => window.removeEventListener("boardly:reaction", onRemote);
+  }, []);
+
   const fullScreen = () =>
     document.fullscreenElement
       ? document.exitFullscreen()
@@ -132,8 +159,7 @@ export default function Toolbar({ tool, setTool, color, setColor, size, setSize,
           onClick={() => document.documentElement.classList.toggle("rb-grid")}>
           <Grid3x3 size={18} />
         </button>
-        <button className="rb-btn" title="Confetti" aria-label="Confetti"
-          onClick={() => ["🎉", "✨", "🎊"].forEach((e, i) => setTimeout(() => react(e), i * 150))}>
+        <button className="rb-btn" title="Confetti" aria-label="Confetti" onClick={confetti}>
           <PartyPopper size={18} />
         </button>
         <button className="rb-btn" title="Shortcuts" aria-label="Shortcuts"

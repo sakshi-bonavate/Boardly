@@ -109,7 +109,7 @@ label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
 .note textarea:focus-visible { outline: 2px solid rgba(0,0,0,.2); outline-offset: -3px; }
 /* ===== end sticky note ===== */
 
-.text-input { position: absolute; pointer-events: auto; background: rgba(255,255,255,.85); border: 1px dashed var(--primary); border-radius: 4px; padding: 0 4px; min-width: 8cqw; font-family: sans-serif; z-index: 3; }
+.text-input { position: absolute; pointer-events: auto; background: rgba(255,255,255,.85); border: 1px dashed var(--primary); border-radius: 4px; padding: 0 4px; min-width: 8cqw; font-family: "Segoe Print", "Bradley Hand", "Chalkboard SE", "Comic Sans MS", cursive; z-index: 3; }
 
 .cursor { position: absolute; transform: translate(-3px, -3px); }
 .cursor .dot { display: block; width: 10px; height: 10px; border-radius: 50%; border: 2px solid #fff; }
