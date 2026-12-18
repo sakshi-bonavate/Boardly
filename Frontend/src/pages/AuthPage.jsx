@@ -88,7 +88,6 @@ export default function AuthPage({ mode }) {
   const loc = useLocation();
   const from = loc.state?.from || "/";
   const [f, setF] = useState({ name: "", email: "", password: "" });
-  const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const last = useRef(0);
 
@@ -115,7 +114,7 @@ export default function AuthPage({ mode }) {
 
   const submit = async (e) => {
     e.preventDefault();
-    setErr(""); setBusy(true);
+    setBusy(true);
     try {
      if (isRegister) {
         await register(f.name, f.email, f.password);
@@ -125,7 +124,7 @@ export default function AuthPage({ mode }) {
         await login(f.email, f.password);
         nav(from, { replace: true });
       }
-    } catch (e2) { setErr(e2.message); }
+    } catch { /* auth errors are not displayed here */ }
     setBusy(false);
   };
 

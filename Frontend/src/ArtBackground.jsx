@@ -6,16 +6,12 @@ export const Brush = () => (<svg {...S}><path d="M44 8l12 12-20 20-12-12z" /><pa
 export const Palette = () => (<svg {...S}><path d="M32 8C18 8 8 18 8 32s10 24 22 24c5 0 6-3 4-6-2-3 0-6 4-6h8c6 0 10-4 10-10C56 18 46 8 32 8z" /><circle cx="22" cy="28" r="2" /><circle cx="32" cy="20" r="2" /><circle cx="43" cy="26" r="2" /></svg>);
 export const Ruler = () => (<svg {...S}><rect x="4" y="22" width="56" height="20" rx="2" /><path d="M14 22v8M22 22v5M30 22v8M38 22v5M46 22v8M54 22v5" /></svg>);
 export const Compass = () => (<svg {...S}><circle cx="32" cy="10" r="3" /><path d="M32 13L16 54M32 13l16 41M22 36h20" /></svg>);
-export const SetSquare = () => (<svg {...S}><path d="M10 54V10l44 44z" /><path d="M18 46V28l18 18z" /></svg>);
 export const Shapes = () => (<svg {...S}><circle cx="22" cy="22" r="14" /><rect x="30" y="30" width="26" height="26" rx="3" /></svg>);
 export const Nib = () => (<svg {...S}><path d="M32 6l14 22-14 30L18 28z" /><circle cx="32" cy="30" r="3" /><path d="M32 33v25" /></svg>);
-export const Eraser = () => (<svg {...S}><rect x="8" y="26" width="48" height="22" rx="4" transform="rotate(-25 32 37)" /><path d="M30 26l-5 23" transform="rotate(-25 32 37)" /></svg>);
 export const Easel = () => (<svg {...S}><path d="M32 6v8M14 14h36v26H14zM32 40v18M20 58l12-18 12 18" /></svg>);
-export const Roller = () => (<svg {...S}><rect x="8" y="8" width="40" height="14" rx="3" /><path d="M48 15h8v14H32v8" /><rect x="28" y="37" width="8" height="20" rx="2" /></svg>);
 export const Spray = () => (<svg {...S}><rect x="20" y="22" width="24" height="36" rx="4" /><path d="M26 22v-8h12v8M30 14v-6h4v6M12 12l-4-2M12 18H6M12 24l-4 2" /></svg>);
 export const Marker = () => (<svg {...S}><path d="M18 46L42 10l8 6-24 36z" /><path d="M18 46l-6 8 12-2" /></svg>);
 export const Sketchbook = () => (<svg {...S}><rect x="12" y="8" width="40" height="48" rx="3" /><path d="M20 8v48M28 20h16M28 28h16M28 36h10" /></svg>);
-export const Drop = () => (<svg {...S}><path d="M32 8C22 24 16 32 16 40a16 16 0 0032 0c0-8-6-16-16-32z" /></svg>);
 export const Bezier = () => (<svg {...S}><path d="M8 50C20 10 44 10 56 50" /><circle cx="8" cy="50" r="4" /><circle cx="56" cy="50" r="4" /><path d="M8 50l12-24M56 50L44 26" /></svg>);
 export const Sparkle = () => (<svg {...S}><path d="M32 6l5 20 20 6-20 6-5 20-5-20-20-6 20-6z" /></svg>);
 

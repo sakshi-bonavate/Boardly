@@ -3,7 +3,7 @@ import { Link, useParams, useLocation, useNavigate } from "react-router-dom";
 import { io } from "socket.io-client";
 import { api, API } from "../api";
 import { useAuth } from "../AuthContext";
-import { W, H, NOTE_W, NOTE_H, NOTE_COLORS, renderAll, exportPng, colorFor } from "../canvasUtils";
+import { W, H, NOTE_W, NOTE_H, NOTE_COLORS, renderAll, buildBoardSnapshot, colorFor } from "../canvasUtils";
 import Toolbar from "../components/Toolbar";
 import Note from "../components/Note";
 import SharePanel from "../components/SharePanel";
@@ -17,10 +17,25 @@ import "../topbar.css";
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const r1 = (v) => Math.round(v * 10) / 10;
 
-// Zoom is relative to "fit": 1 means the whole W x H area fits the window.
 const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 8;
 const DEFAULT_ZOOM = 0.8;
+const loadSavedView = (roomId) => {
+  try {
+    const raw = sessionStorage.getItem(`boardly_view_${roomId}`);
+    if (raw) {
+      const p = JSON.parse(raw);
+      if (Number.isFinite(p?.zoom) && Number.isFinite(p?.cx) && Number.isFinite(p?.cy)) {
+        return {
+          zoom: clamp(p.zoom, MIN_ZOOM, MAX_ZOOM),
+          cx: clamp(p.cx, -W, 2 * W),
+          cy: clamp(p.cy, -H, 2 * H),
+        };
+      }
+    }
+  } catch { /* ignore storage errors */ }
+  return { zoom: DEFAULT_ZOOM, cx: W / 2, cy: H / 2 };
+};
 // Where the board sits on screen: screen = world * s + (x, y)
 const camera = (view, box) => {
   const s = (Math.min(box.w / W, box.h / H) || 1) * view.zoom;
@@ -48,18 +63,6 @@ const POLY = {
     return [(x + 16) / 32, (12 - y) / 29];
   }),
 };
-const SHAPES = [
-  { id: "triangle", icon: "△", label: "Triangle" },
-  { id: "diamond", icon: "◇", label: "Diamond" },
-  { id: "pentagon", icon: "⬠", label: "Pentagon" },
-  { id: "hexagon", icon: "⬡", label: "Hexagon" },
-  { id: "star", icon: "☆", label: "Star" },
-  { id: "heart", icon: "♡", label: "Heart" },
-  { id: "rightArrow", icon: "➔", label: "Block arrow" },
-  { id: "plus", icon: "✚", label: "Plus" },
-  { id: "parallelogram", icon: "▱", label: "Parallelogram" },
-  { id: "trapezoid", icon: "⏢", label: "Trapezoid" },
-];
 
 const buildPoly = (name, x1, y1, x2, y2) => {
   const unit = POLY[name];
@@ -106,14 +109,9 @@ const moveData = (type, d, dx, dy) => {
   return d;
 };
 
-const barBtn = (on) => ({
-  padding: "8px 12px", fontSize: 15, fontWeight: 600, cursor: "pointer", color: "#fff",
-  background: on ? "#6366f1" : "rgba(255,255,255,.12)", border: "1px solid rgba(255,255,255,.2)", borderRadius: 10,
-});
-
 export default function Board() {
   const { id } = useParams();
-  const { user, token, logout } = useAuth();
+  const { token, logout } = useAuth();
 
   const [room, setRoom] = useState(null);
   const [role, setRole] = useState(null);
@@ -135,7 +133,7 @@ export default function Board() {
   const [toast, setToast] = useState("");
   const [sock, setSock] = useState(null);   // socket for the chat panel
   const [selId, setSelId] = useState(null);
-  const [shapeMenu, setShapeMenu] = useState(false);
+  const [shared, setShared] = useState(false);
   const fileInputRef = useRef(null);
   const [, bump] = useState(0);
 
@@ -158,7 +156,7 @@ export default function Board() {
   const textRef = useRef(null);
   const latest = useRef({});
   const wrapRef = useRef(null);
-  const viewRef = useRef({ zoom: DEFAULT_ZOOM, cx: W / 2, cy: H / 2 });   // my own zoom/pan, not shared
+  const viewRef = useRef(loadSavedView(id));   // my own zoom/pan, persisted per session
   const boxRef = useRef({ w: 0, h: 0 });
   const panRef = useRef(null);       // mouse drag that is moving the view
   const dragRef = useRef(null);      // drag that is moving a selected item
@@ -167,7 +165,7 @@ export default function Board() {
   const tapRef = useRef(null);       // pointer that will place a text box or note
   const spaceRef = useRef(false);
   const overRef = useRef(false);
-  const [cam, setCam] = useState(() => camera({ zoom: DEFAULT_ZOOM, cx: W / 2, cy: H / 2 }, { w: W, h: H }));
+  const [cam, setCam] = useState(() => camera(viewRef.current, { w: W, h: H }));
   const [spaceDown, setSpaceDown] = useState(false);
 
   // ---------- rendering ----------
@@ -175,20 +173,33 @@ export default function Board() {
     cancelAnimationFrame(rafRef.current);
     rafRef.current = requestAnimationFrame(() => {
       const c = canvasRef.current;
-      if (!c) return;
+      const el = wrapRef.current;
+      if (!c || !el) return;
+      const dpr = window.devicePixelRatio || 1;
+      const w = el.clientWidth;
+      const h = el.clientHeight;
+      if (!w || !h) return;
+      if (boxRef.current.w !== w || boxRef.current.h !== h) {
+        boxRef.current = { w, h };
+      }
+      const pw = Math.round(w * dpr);
+      const ph = Math.round(h * dpr);
+      if (c.width !== pw || c.height !== ph) {
+        c.width = pw;
+        c.height = ph;
+      }
       const previews = [
         ...Object.values(liveRef.current),
         ...pendingRef.current,
         mineRef.current,
       ].filter(Boolean);
       const v = camera(viewRef.current, boxRef.current);
-      const dpr = window.devicePixelRatio || 1;
       // while a text is being edited, hide the old copy so it is not drawn twice
       const editing = textRef.current?.id;
       const els = editing ? elementsRef.current.filter((x) => x._id !== editing) : elementsRef.current;
-      renderAll(c.getContext("2d"), els, previews, { s: v.s * dpr, x: v.x * dpr, y: v.y * dpr });
+      renderAll(c.getContext("2d"), els, previews, { s: v.s * dpr, x: v.x * dpr, y: v.y * dpr }, theme);
     });
-  }, []);
+  }, [theme]);
 
   const setTextBox = (v) => { textRef.current = v; _setTextBox(v); draw(); };
 
@@ -199,7 +210,7 @@ export default function Board() {
     draw();
   }, [draw]);
 
-  useEffect(() => { draw(); }, [room, draw]);
+  useEffect(() => { draw(); }, [room, theme, draw]);
 
   useEffect(() => { if (tool !== "select") setSelId(null); }, [tool]);
 
@@ -210,9 +221,10 @@ export default function Board() {
       cx: clamp(next.cx, -W, 2 * W),
       cy: clamp(next.cy, -H, 2 * H),
     };
+    try { sessionStorage.setItem(`boardly_view_${id}`, JSON.stringify(viewRef.current)); } catch { /* ignore */ }
     setCam(camera(viewRef.current, boxRef.current));
     draw();
-  }, [draw]);
+  }, [draw, id]);
 
   // zoom while keeping the point under (px, py) still; defaults to the screen centre
   const zoomAt = useCallback((factor, px, py) => {
@@ -228,39 +240,13 @@ export default function Board() {
     applyView({ ...v, cx: v.cx - dx / s, cy: v.cy - dy / s });
   }, [applyView]);
 
-  const resetView = useCallback(() => applyView({ zoom: ZOOM_DEFAULT, cx: W / 2, cy: H / 2 }), [applyView]);
-
-  // zoom to the bounding box of everything on the board
-  const fitContent = useCallback(() => {
-    const els = elementsRef.current;
-    let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
-    const add = (x, y, pad = 0) => {
-      if (!Number.isFinite(x) || !Number.isFinite(y)) return;
-      x1 = Math.min(x1, x - pad); y1 = Math.min(y1, y - pad);
-      x2 = Math.max(x2, x + pad); y2 = Math.max(y2, y + pad);
-    };
-    for (const el of els) {
-      const d = el.data || {};
-      const pad = (d.size || 4) / 2;
-      if (el.type === "stroke") (d.points || []).forEach(([x, y]) => add(x, y, pad));
-      else if (el.type === "shape") { add(d.x1, d.y1, pad); add(d.x2, d.y2, pad); }
-      else if (el.type === "text") {
-        const fs = d.fontSize || 20;
-        add(d.x, d.y); add(d.x + (d.text || "").length * fs * 0.6, d.y + fs * 1.3);
-      } else if (el.type === "note") { add(d.x, d.y); add(d.x + NOTE_W, d.y + NOTE_H); }
-    }
-    if (!Number.isFinite(x1)) return resetView();   // empty board: fit to screen
-    const box = boxRef.current;
-    const base = Math.min(box.w / W, box.h / H) || 1;
-    const bw = Math.max(x2 - x1, 60), bh = Math.max(y2 - y1, 60);
-    const target = Math.min((box.w * 0.75) / bw, (box.h * 0.75) / bh);
-    applyView({ zoom: target / base, cx: (x1 + x2) / 2, cy: (y1 + y2) / 2 });
-  }, [applyView, resetView]);
+  const resetView = useCallback(() => applyView({ zoom: DEFAULT_ZOOM, cx: W / 2, cy: H / 2 }), [applyView]);
 
   // keep the canvas at the window's real pixel size, so zoomed lines stay sharp
   useLayoutEffect(() => {
     const el = wrapRef.current;
     if (!el) return;
+    viewRef.current = loadSavedView(id);
     const resize = () => {
       const c = canvasRef.current;
       if (!c) return;
@@ -272,9 +258,10 @@ export default function Board() {
     };
     const ro = new ResizeObserver(resize);
     ro.observe(el);
+    window.addEventListener("resize", resize);
     resize();
-    return () => ro.disconnect();
-  }, [applyView]);
+    return () => { ro.disconnect(); window.removeEventListener("resize", resize); };
+  }, [applyView, id]);
 
   // Ctrl/Cmd + wheel (or trackpad pinch) zooms, plain wheel scrolls the board
   useEffect(() => {
@@ -352,10 +339,15 @@ export default function Board() {
     s.on("disconnect", () => setStatus((p) => (p === "error" ? p : "offline")));
     s.on("connect_error", (e) => { setError(e.message); setStatus("error"); });
 
+    const refreshRoom = () =>
+      api(`/api/rooms/${id}`).then((r) => { if (alive) setRoom(r.room); }).catch(() => {});
+
     s.on("presence", (list) => {
       setPresence(list);
       setCursors((p) => Object.fromEntries(Object.entries(p).filter(([k]) => list.some((u) => u.id === k))));
+      if (list.length > 1) refreshRoom();
     });
+    s.on("room:members", refreshRoom);
 
     s.on("stroke:live", (m) => {
       if (m.end) { delete liveRef.current[m.from]; draw(); return; }
@@ -373,12 +365,13 @@ export default function Board() {
     });
     s.on("element:updated", (el) => setEls((p) => p.map((x) => (x._id === el._id ? el : x))));
     s.on("element:deleted", (eid) => setEls((p) => p.filter((x) => x._id !== eid)));
+    s.on("board:reset", (els) => setEls(Array.isArray(els) ? els : []));
 
     s.on("cursor", (c) => setCursors((p) => ({ ...p, [c.id]: c })));
     s.on("cursor:left", (cid) => setCursors((p) => { const n = { ...p }; delete n[cid]; return n; }));
 
     s.on("role", (r) => setRole(r));
-    s.on("reaction", (r) => window.dispatchEvent(new CustomEvent("boardly:reaction",{detail: r})))
+    s.on("reaction", (r) => window.dispatchEvent(new CustomEvent("boardly:reaction", { detail: r })))
     s.on("kicked", () => { setError("You were removed from this board."); setStatus("error"); });
 
     return () => { alive = false; cancelAnimationFrame(rafRef.current); s.disconnect(); };
@@ -737,22 +730,37 @@ export default function Board() {
     else setError("A change could not be saved. Check your connection.");
   };
 
-  const doExport = () => exportPng(elementsRef.current, room?.name);
-
   const showToast = (msg) => {
     setToast(msg);
     setTimeout(() => setToast((cur) => (cur === msg ? "" : cur)), 2200);
   };
 
-  const saveBoard = () => {
-    const els = elementsRef.current.map(({ type, data }) => ({ type, data }));
-    const blob = new Blob([JSON.stringify({ app: "boardly", version: 1, elements: els }, null, 2)], { type: "application/json" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `${(room?.name || "board").replace(/[^\w-]+/g, "_")}.json`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-    showToast("Board saved as JSON");
+  const persistBoardToDb = async () => {
+    const snapshot = buildBoardSnapshot(elementsRef.current, room?.name);
+    const res = await api(`/api/rooms/${id}/board`, { method: "PUT", body: snapshot });
+    if (Array.isArray(res.elements)) {
+      setEls(res.elements);
+    }
+    return buildBoardSnapshot(res.elements || elementsRef.current, room?.name);
+  };
+
+  const saveBoardToMongo = async () => {
+    if (!canEdit) return showToast("View-only users cannot save changes");
+    try {
+      await persistBoardToDb();
+      showToast("Board saved to MongoDB");
+    } catch (e) {
+      showToast(e.message || "Could not save board");
+    }
+  };
+
+  const leaveSession = () => {
+    const s = socketRef.current;
+    if (s) {
+      s.emit("room:leave", () => s.disconnect());
+      setTimeout(() => s.disconnect(), 150);
+    }
+    nav("/");
   };
 
   // Open adds the file's items to this board (it does not replace what is there).
@@ -780,10 +788,10 @@ export default function Board() {
   const shareBoard = async () => {
     const url = room?.code ? `${window.location.origin}/join/${room.code}` : window.location.href;
     if (navigator.share) {
-      try { await navigator.share({ title: room?.name || "Boardly board", url }); return; }
+      try { await navigator.share({ title: room?.name || "Boardly board", url }); setShared(true); return; }
       catch { /* cancelled or unsupported: fall back to copying */ }
     }
-    try { await navigator.clipboard.writeText(url); showToast("Share link copied"); }
+    try { await navigator.clipboard.writeText(url); setShared(true); showToast("Share link copied"); }
     catch { showToast("Could not copy link"); }
   };
 
@@ -811,6 +819,7 @@ export default function Board() {
 
   const notes = elements.filter((e) => e.type === "note");
   const peopleLabel = presence.length === 1 ? "1 person" : `${presence.length} people`;
+  const isSharedLive = (room?.members?.length || 0) > 0 || presence.length > 1 || shared;
   const selEl = tool === "select" && selId ? elements.find((x) => x._id === selId) : null;
   const selBox = selEl ? boundsOf(selEl) : null;
 
@@ -829,24 +838,31 @@ export default function Board() {
       <header className="topbar">
         <div className="tb-left">
           <BoardMenu theme={theme} setTheme={setTheme} canEdit={canEdit}
-            onPeople={() => setPanel(true)} onSave={saveBoard} onOpen={() => fileInputRef.current?.click()}
+            onPeople={() => setPanel(true)} onSave={saveBoardToMongo}
+            onOpen={() => fileInputRef.current?.click()}
             onShare={shareBoard} onEmbed={embedBoard}
             onClear={() => setConfirmClear(true)} onLogout={logout} />
           <span className="brand">Boardly</span>
           <h1 className="ellipsis">{room?.name || "Loading..."}</h1>
-          <span className={`status ${status}`} role="status">
-            {status === "live" ? "● Live" : status === "offline" ? "● Offline, reconnecting" : status === "error" ? "● Error" : "● Connecting"}
-          </span>
+          {(status !== "live" || isSharedLive) && (
+            <span className={`status ${status}`} role="status">
+              {status === "live" ? "● Live" : status === "offline" ? "● Offline, reconnecting" : status === "error" ? "● Error" : "● Connecting"}
+            </span>
+          )}
         </div>
         <div className="tb-right">
-          <div className="presence" aria-label={`${peopleLabel} here`}>
+          <div className="presence" aria-label={`${peopleLabel} here`} title={presence.map((u) => u.name).join(", ")}>
             {presence.slice(0, 6).map((u) => (
-              <span key={u.id} className="avatar" style={{ background: colorFor(u.name) }} title={u.name}>
+              <span key={u.id} className="avatar" style={{ background: colorFor(u.name) }} title={`${u.name} (Live)`}>
                 {u.name[0]?.toUpperCase()}
               </span>
             ))}
             {presence.length > 6 && <span className="avatar more">+{presence.length - 6}</span>}
+            {presence.length > 1 && <span className="presence-count">{presence.length} live</span>}
           </div>
+          {status === "live" && isSharedLive && (
+            <button className="tb-leave" onClick={leaveSession}>Leave session</button>
+          )}
           <button className="tb-share" onClick={() => setPanel((v) => !v)} aria-expanded={panel}>Share & members</button>
         </div>
       </header>
@@ -861,12 +877,9 @@ export default function Board() {
         dash={dash} setDash={setDash} fill={fill} setFill={setFill}
         canEdit={canEdit} undo={undo} redo={redo}
         canUndo={undoRef.current.length > 0} canRedo={redoRef.current.length > 0}
-        onExport={doExport}
-        zoom={cam.zoom} onZoomIn={() => zoomAt(1.25)} onZoomOut={() => zoomAt(0.8)} onZoomReset={resetView}
-        onFitContent={fitContent} 
-        onReact={(r) => emit("reaction:send",r)} />
+        onReact={(r) => emit("reaction:send", r)} />
 
-      
+
       {/* the canvas fills the window; .stage is the W x H area that notes, text and cursors are placed in */}
       <div ref={wrapRef} className={`stage-wrap tool-${canEdit ? tool : "none"}${spaceDown ? " panning" : ""}`}
         style={canEdit && tool === "select" ? { cursor: "default" } : canEdit && tool.startsWith("poly:") ? { cursor: "crosshair" } : undefined}
@@ -892,7 +905,7 @@ export default function Board() {
               <input className="text-input" autoFocus aria-label="New text"
                 style={{
                   left: `${(textBox.x / W) * 100}%`, top: `${(textBox.y / H) * 100}%`,
-                  color: textBox.color || color,
+                  color: theme === "dark" && /^#0{3}(0{3})?$/i.test((textBox.color || color).trim()) ? "#f1f5f9" : (textBox.color || color),
                   fontSize: `${((textBox.fs || Math.max(16, size * 5)) / W) * 100}cqw`,
                 }}
                 value={textBox.value}
@@ -935,11 +948,12 @@ export default function Board() {
       )}
 
       {panel && room && (
-        <SharePanel room={room} role={role} onClose={() => setPanel(false)}
-          onChanged={() => api(`/api/rooms/${id}`).then((r) => setRoom(r.room)).catch(() => {})} />
+        <SharePanel room={room} role={role} presence={presence} onClose={() => setPanel(false)}
+          onShared={() => setShared(true)}
+          onChanged={() => api(`/api/rooms/${id}`).then((r) => setRoom(r.room)).catch(() => { })} />
       )}
 
-      {sock && <ChatPanel socket={sock} />}
+      {sock && <ChatPanel socket={sock} canChat={presence.length >= 2} memberCount={presence.length} />}
     </div>
   );
 }

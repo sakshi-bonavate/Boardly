@@ -80,6 +80,12 @@
   box-shadow: 0 10px 28px rgba(60,50,20,.14);
   animation: bb-in .7s .15s cubic-bezier(.2,.8,.2,1) both;
 }
+.board-page .rb-shapes {
+  background: rgba(255,255,255,.96);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(35,39,43,.12); color: #23272b;
+  box-shadow: 0 14px 36px rgba(60,50,20,.18);
+}
 .board-page .rb-btn {
   background: transparent; color: #23272b; border: 0; border-radius: 12px;
   transition: translate .2s, background .2s, color .2s, box-shadow .2s;
@@ -165,3 +171,67 @@
 .board-page .board-canvas { filter: none !important; }
 .board-page .rb-bar { z-index: 40; top: 78px !important; }
 .board-page .rb-panel { z-index: 30; }
+
+/* ---------- dark theme board + controls ---------- */
+html[data-theme="dark"] .board-page {
+  background: #0b0e17; color: #eceff4;
+  --rb-track: rgba(148,163,184,.25);
+}
+html[data-theme="dark"] .board-page .stage-wrap {
+  background-color: #12151f;
+  background-image: radial-gradient(circle, rgba(165,180,252,.18) 1.2px, transparent 1.4px);
+  background-size: 24px 24px;
+  box-shadow: inset 0 0 0 1px rgba(148,163,184,.14);
+}
+html[data-theme="dark"] .board-page .rb-bar,
+html[data-theme="dark"] .board-page .rb-corner,
+html[data-theme="dark"] .board-page .rb-panel,
+html[data-theme="dark"] .board-page .rb-expand,
+html[data-theme="dark"] .board-page .rb-shapes {
+  background: rgba(30, 41, 59, 0.88);
+  border-color: rgba(148, 163, 184, 0.2);
+  color: #e2e8f0;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+}
+html[data-theme="dark"] .board-page .rb-btn { color: #e2e8f0; }
+html[data-theme="dark"] .board-page .rb-btn:hover:not(:disabled) { background: rgba(148, 163, 184, 0.16); color: #fff; }
+html[data-theme="dark"] .board-page .rb-btn.rb-on,
+html[data-theme="dark"] .board-page .rb-btn[aria-pressed="true"] {
+  background: #2563eb; color: #fff; box-shadow: 0 6px 14px rgba(37, 99, 235, 0.35);
+}
+html[data-theme="dark"] .board-page .rb-sep { background: rgba(148, 163, 184, 0.24); }
+html[data-theme="dark"] .board-page .rb-ptitle { color: #f8fafc; }
+html[data-theme="dark"] .board-page .rb-picon,
+html[data-theme="dark"] .board-page .rb-title { color: #94a3b8; }
+html[data-theme="dark"] .board-page .rb-collapse { background: rgba(148,163,184,.12); color: #cbd5e1; }
+html[data-theme="dark"] .board-page .rb-collapse:hover:not(:disabled) { background: rgba(148,163,184,.22); color: #fff; }
+html[data-theme="dark"] .board-page .rb-preset,
+html[data-theme="dark"] .board-page .rb-fill { background: rgba(148,163,184,.12); color: #e2e8f0; }
+html[data-theme="dark"] .board-page .rb-preset:hover:not(:disabled),
+html[data-theme="dark"] .board-page .rb-fill:hover:not(:disabled) { background: rgba(148,163,184,.22); }
+html[data-theme="dark"] .board-page .rb-preset.rb-on,
+html[data-theme="dark"] .board-page .rb-fill.rb-on,
+html[data-theme="dark"] .board-page .rb-preset[aria-pressed="true"],
+html[data-theme="dark"] .board-page .rb-fill[aria-pressed="true"] { background: #2563eb; color: #fff; border-color: #2563eb; }
+html[data-theme="dark"] .board-page .rb-badge { background: #2563eb; color: #fff; }
+html[data-theme="dark"] .board-page .rb-palette {
+  background: rgba(30, 41, 59, 0.9);
+  border-color: rgba(148, 163, 184, 0.22);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+html[data-theme="dark"] .board-page .rb-swatch { border-color: #1e293b; }
+html[data-theme="dark"] .board-page .rb-swatch.rb-on,
+html[data-theme="dark"] .board-page .rb-swatch[aria-pressed="true"] { border-color: #93c5fd; }
+html[data-theme="dark"] .board-page .stage .text-input {
+  background: rgba(15, 23, 42, 0.85);
+  border-color: #60a5fa;
+}
+html[data-theme="dark"] .board-page .panel {
+  background: rgba(30, 41, 59, 0.96); color: #e2e8f0; border-left-color: rgba(148,163,184,.2);
+}
+html[data-theme="dark"] .board-page .panel .copy-row code { background: rgba(15,23,42,.6); color: #e2e8f0; }
+html[data-theme="dark"] .board-page .panel button { background: rgba(148,163,184,.14); color: #e2e8f0; border-color: rgba(148,163,184,.22); }
+html[data-theme="dark"] .board-page .panel input,
+html[data-theme="dark"] .board-page .panel select { background: rgba(15,23,42,.6); color: #e2e8f0; border-color: rgba(148,163,184,.22); }
+html[data-theme="dark"] .board-page .rb-modal { background: #1e293b; color: #f8fafc; border-color: rgba(148,163,184,.22); }
+html[data-theme="dark"] .board-page .rb-modal p { color: #94a3b8; }

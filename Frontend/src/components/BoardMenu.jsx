@@ -28,7 +28,7 @@ export default function BoardMenu({ theme, setTheme, canEdit, onPeople, onSave, 
         <div className="rb-menu" role="menu">
           <Link role="menuitem" to="/" className="rb-item" onClick={() => setOpen(false)}><Home size={16} />Home</Link>
           <button role="menuitem" className="rb-item" onClick={run(onPeople)}><Users size={16} />People</button>
-          <button role="menuitem" className="rb-item" onClick={run(onSave)}><Save size={16} />Save</button>
+          {canEdit && <button role="menuitem" className="rb-item" onClick={run(onSave)}><Save size={16} />Save</button>}
           {canEdit && <button role="menuitem" className="rb-item" onClick={run(onOpen)}><Folder size={16} />Open</button>}
           <button role="menuitem" className="rb-item" onClick={run(onShare)}><Share2 size={16} />Share</button>
           <button role="menuitem" className="rb-item" onClick={run(onEmbed)}><Link2 size={16} />Embedded link</button>

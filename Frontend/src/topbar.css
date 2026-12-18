@@ -12,29 +12,34 @@
 /* glass pills that follow the light / dark theme, both exactly the same height */
 .board-page header.topbar .tb-left,
 .board-page header.topbar .tb-right {
-  display: flex; align-items: center; gap: 14px; min-width: 0;
-  height: 60px; box-sizing: border-box;
+  display: flex; align-items: center; gap: 10px; min-width: 0;
+  height: 46px; box-sizing: border-box;
   background: color-mix(in srgb, var(--rb-card) 82%, transparent);
   color: var(--rb-ink-strong);
   backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
   border: 1px solid var(--rb-line); border-radius: 999px;
   box-shadow: 0 8px 22px rgba(60, 50, 20, 0.14);
 }
-.board-page header.topbar .tb-left { padding: 0 18px 0 6px; max-width: 62vw; }
-.board-page header.topbar .tb-right { padding: 0 7px 0 16px; }
+.board-page header.topbar .tb-left { padding: 0 14px 0 5px; max-width: 62vw; }
+.board-page header.topbar .tb-right { padding: 0 5px 0 12px; }
 
-.board-page header.topbar .tb-left h1 { color: var(--rb-ink-strong); max-width: 18vw; }
+.board-page header.topbar .brand { font-size: 19px; padding-right: 12px; }
+.board-page header.topbar .tb-left h1 { color: var(--rb-ink-strong); font-size: 15px; max-width: 18vw; }
+.board-page header.topbar .status { font-size: 12px; padding: 4px 10px; }
 .board-page header.topbar .presence:empty { display: none; }
 .board-page header.topbar .tb-right .avatar:first-child { margin-left: 0; }
-.board-page header.topbar .avatar { width: 38px; height: 38px; font-size: 16px; margin-left: -8px; }
+.board-page header.topbar .avatar { width: 30px; height: 30px; font-size: 13px; margin-left: -6px; }
 
 /* menu (hamburger) button follows the theme */
 .board-page header.topbar .rb-menubtn {
-  width: 48px; height: 48px;
+  width: 36px; height: 36px;
   background: var(--rb-hover-2); color: var(--rb-ink-strong);
   border: 1px solid var(--rb-line); border-radius: 50%;
 }
-.board-page header.topbar .rb-menubtn svg { width: 26px; height: 26px; }
+.board-page header.topbar .rb-menubtn svg { width: 18px; height: 18px; }
+.board-page header.topbar .rb-menu { width: 224px; }
+.board-page header.topbar .rb-menu .rb-item { font-size: 13.5px; padding: 8px 10px; }
+.board-page header.topbar .rb-menu .rb-item svg { width: 16px; height: 16px; }
 
 /* menu items: flat rows (boardlight.css was turning them into white pills) */
 .board-page header.topbar .rb-menu .rb-item {
@@ -60,92 +65,110 @@
 /* the blue Share & members button */
 .board-page header.topbar .tb-share,
 .board-page header.topbar .tb-share:hover:not(:disabled) {
-  height: 46px; padding: 0 22px; display: inline-flex; align-items: center; font-size: 15px;
+  height: 36px; padding: 0 16px; display: inline-flex; align-items: center; font-size: 13.5px;
   background: linear-gradient(135deg, #3b82f6, #2563eb); color: #fff; border: 0;
   border-radius: 999px; font-weight: 600; white-space: nowrap;
 }
 .board-page header.topbar .tb-share:hover:not(:disabled) {
   transform: translateY(-1px); box-shadow: 0 6px 16px rgba(37, 99, 235, 0.35);
 }
+.board-page header.topbar .presence-count {
+  margin-left: 6px; padding: 3px 9px; border-radius: 999px;
+  font-size: 12px; font-weight: 600; white-space: nowrap;
+  background: rgba(16, 185, 129, 0.16); color: #10b981;
+}
+.board-page header.topbar .tb-leave {
+  height: 36px; padding: 0 14px; display: inline-flex; align-items: center; font-size: 13px;
+  background: var(--rb-danger-bg); color: var(--rb-danger);
+  border: 1px solid color-mix(in srgb, var(--rb-danger) 35%, transparent);
+  border-radius: 999px; font-weight: 600; white-space: nowrap; cursor: pointer;
+}
+.board-page header.topbar .tb-leave:hover:not(:disabled) {
+  background: var(--rb-danger); color: #fff; border-color: var(--rb-danger); transform: translateY(-1px);
+}
+.board-page .panel .live-pill {
+  margin-left: 8px; padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 700;
+  background: rgba(16, 185, 129, 0.16); color: #10b981;
+}
 
 /* palette + text box: show the real colours (the canvas itself is never colour-inverted) */
 html[data-theme="dark"] .board-page .rb-root .rb-dot { filter: none; }
 html[data-theme="dark"] .board-page .stage .text-input { filter: none; }
 
-/* ===== Step 9: bigger icons and controls, aligned like the reference boards ===== */
+/* ===== compact default sizing matching reference board layout ===== */
 
 /* no tiny hotkey letters on the tools (shortcuts still work, and show on hover) */
 .board-page .rb-root .rb-hot { display: none; }
 
-/* left toolbar: bigger buttons and icons */
-.board-page .rb-root .rb-bar { gap: 3px; padding: 7px; border-radius: 22px; }
-.board-page .rb-root .rb-slot { gap: 3px; }
-.board-page .rb-root .rb-sep { width: 28px; margin: 6px 0; }
-.board-page .rb-root .rb-bar .rb-btn { width: 52px; height: 52px; border-radius: 14px; }
-.board-page .rb-root .rb-bar .rb-btn svg { width: 27px; height: 27px; stroke-width: 1.9; }
+/* top-center extra pill */
+.board-page .rb-extra { height: 44px; align-items: center; padding: 4px; gap: 2px; border-radius: 14px; }
+.board-page .rb-extra .rb-btn,
+.board-page .rb-drop .rb-btn { width: 34px; height: 34px; border-radius: 9px; }
+.board-page .rb-extra .rb-btn svg,
+.board-page .rb-drop .rb-btn svg { width: 17px; height: 17px; }
 
-/* bottom pills: one height, bigger buttons and icons */
+/* left toolbar: compact vertical pill */
+.board-page .rb-root .rb-bar { gap: 2px; padding: 5px; border-radius: 16px; }
+.board-page .rb-root .rb-slot { gap: 2px; }
+.board-page .rb-root .rb-sep { width: 22px; height: 1px; margin: 3px 0; }
+.board-page .rb-root .rb-bar .rb-btn { width: 38px; height: 38px; border-radius: 10px; }
+.board-page .rb-root .rb-bar .rb-btn svg { width: 19px; height: 19px; stroke-width: 1.9; }
+
+/* bottom pills: compact height and buttons */
 .board-page .rb-root .rb-corner,
 .board-page .rb-root .rb-palette {
-  height: 60px; box-sizing: border-box; align-items: center; border-radius: 999px;
+  height: 46px; box-sizing: border-box; align-items: center; border-radius: 999px;
 }
-.board-page .rb-root .rb-corner { padding: 0 6px; gap: 3px; }
-.board-page .rb-root .rb-corner .rb-btn { width: 48px; height: 48px; border-radius: 50%; }
-.board-page .rb-root .rb-corner .rb-btn svg { width: 25px; height: 25px; stroke-width: 1.9; }
-.board-page .rb-root .rb-btn.rb-zlevel { width: 68px; font-size: 15px; border-radius: 999px; }
+.board-page .rb-root .rb-corner { padding: 0 5px; gap: 2px; }
+.board-page .rb-root .rb-corner .rb-btn { width: 36px; height: 36px; border-radius: 50%; }
+.board-page .rb-root .rb-corner .rb-btn svg { width: 17px; height: 17px; stroke-width: 1.9; }
 
-/* colour palette: bigger swatches */
-.board-page .rb-root .rb-palette { gap: 10px; padding: 0 20px; }
-.board-page .rb-root .rb-palette .rb-swatch { width: 38px; height: 38px; }
-.board-page .rb-root .rb-palette .rb-rainbow { width: 34px; height: 34px; margin-left: 2px; }
-.board-page .rb-root .rb-palette .rb-rainbow::after { width: 11px; height: 11px; }
+/* colour palette: compact swatches */
+.board-page .rb-root .rb-palette { gap: 7px; padding: 0 12px; bottom: 16px; }
+.board-page .rb-root .rb-palette .rb-swatch { width: 28px; height: 28px; }
+.board-page .rb-root .rb-palette .rb-rainbow { width: 24px; height: 24px; margin-left: 2px; }
+.board-page .rb-root .rb-palette .rb-rainbow::after { width: 8px; height: 8px; }
 
-/* bottom positions: zoom, undo/redo beside it, export above the chat button */
-.board-page .rb-root .rb-zoom { left: 16px; right: auto; bottom: 16px; transform: none; }
-.board-page .rb-root .rb-left { left: 262px; right: auto; bottom: 16px; transform: none; }
-.board-page .rb-root .rb-right { right: 16px; left: auto; bottom: 100px; transform: none; }
+/* bottom positions: undo/redo bottom-left */
+.board-page .rb-root .rb-left { left: 16px; right: auto; bottom: 16px; transform: none; }
+.board-page .rb-toast { bottom: 76px; }
 
-/* chat button: bigger */
-.board-page .chat-fab { width: 68px; height: 68px; right: 16px; bottom: 16px; }
-.board-page .chat-fab svg { width: 30px; height: 30px; }
+/* chat button */
+.board-page .chat-fab { width: 52px; height: 52px; right: 16px; bottom: 16px; }
+.board-page .chat-fab svg { width: 23px; height: 23px; }
 
-/* Properties panel: bigger text, buttons and slider */
-.board-page .rb-root .rb-panel { width: 296px; padding: 18px; gap: 22px; border-radius: 20px; }
-.board-page .rb-root .rb-ptitle { font-size: 14px; }
-.board-page .rb-root .rb-ptitle-wrap { gap: 8px; }
-.board-page .rb-root .rb-picon { width: 20px; height: 20px; }
-.board-page .rb-root .rb-collapse { width: 34px; height: 34px; border-radius: 10px; }
-.board-page .rb-root .rb-collapse svg { width: 18px; height: 18px; }
-.board-page .rb-root .rb-expand { height: 48px; padding: 0 14px; gap: 6px; border-radius: 14px; }
-.board-page .rb-root .rb-expand svg { width: 22px; height: 22px; }
-.board-page .rb-root .rb-section { gap: 10px; }
-.board-page .rb-root .rb-title { font-size: 13px; }
-.board-page .rb-root .rb-presets { gap: 10px; }
-.board-page .rb-root .rb-preset { height: 50px; border-radius: 12px; }
-.board-page .rb-root .rb-preset svg { width: 38px; height: 9px; }
-.board-page .rb-root .rb-linepreview { width: 30px; }
-.board-page .rb-root .rb-badge { font-size: 14px; padding: 3px 10px; border-radius: 8px; }
-.board-page .rb-root .rb-slider { height: 8px; }
-.board-page .rb-root .rb-slider::-webkit-slider-thumb { width: 22px; height: 22px; }
-.board-page .rb-root .rb-slider::-moz-range-thumb { width: 22px; height: 22px; }
-.board-page .rb-root .rb-fill { padding: 11px 6px; font-size: 14px; border-radius: 10px; }
+/* Properties panel: compact proportions */
+.board-page .rb-root .rb-panel { width: 224px; padding: 14px; gap: 14px; border-radius: 16px; }
+.board-page .rb-root .rb-ptitle { font-size: 11.5px; }
+.board-page .rb-root .rb-ptitle-wrap { gap: 6px; }
+.board-page .rb-root .rb-picon { width: 15px; height: 15px; }
+.board-page .rb-root .rb-collapse { width: 24px; height: 24px; border-radius: 6px; }
+.board-page .rb-root .rb-collapse svg { width: 14px; height: 14px; }
+.board-page .rb-root .rb-expand { height: 36px; padding: 0 10px; gap: 4px; border-radius: 10px; }
+.board-page .rb-root .rb-expand svg { width: 15px; height: 15px; }
+.board-page .rb-root .rb-section { gap: 8px; }
+.board-page .rb-root .rb-title { font-size: 11px; }
+.board-page .rb-root .rb-presets { gap: 8px; }
+.board-page .rb-root .rb-preset { height: 36px; border-radius: 9px; }
+.board-page .rb-root .rb-preset svg { width: 26px; height: 6px; }
+.board-page .rb-root .rb-linepreview { width: 22px; }
+.board-page .rb-root .rb-badge { font-size: 11.5px; padding: 2px 7px; border-radius: 6px; }
+.board-page .rb-root .rb-slider { height: 5px; }
+.board-page .rb-root .rb-slider::-webkit-slider-thumb { width: 14px; height: 14px; }
+.board-page .rb-root .rb-slider::-moz-range-thumb { width: 14px; height: 14px; }
+.board-page .rb-root .rb-fill { padding: 6px 4px; font-size: 12px; border-radius: 8px; }
 
-/* desktop: toolbar and Properties panel centred on the left edge, like the references */
+/* desktop: toolbar and Properties panel centred on the left edge */
 @media (min-width: 701px) {
   .board-page .rb-root .rb-bar {
     top: 50% !important; transform: translateY(-50%) !important;
-    max-height: calc(100vh - 190px);
+    max-height: calc(100vh - 160px);
   }
   .board-page .rb-root .rb-panel,
   .board-page .rb-root .rb-expand {
-    top: 50% !important; transform: translateY(-50%) !important; left: 98px;
+    top: 50% !important; transform: translateY(-50%) !important; left: 74px;
   }
-  .board-page .rb-root .rb-panel { max-height: calc(100vh - 190px); overflow-y: auto; }
-}
-
-/* narrower windows: undo/redo moves above the zoom pill so nothing overlaps the palette */
-@media (max-width: 1150px) {
-  .board-page .rb-root .rb-left { left: 16px; bottom: 88px; }
+  .board-page .rb-root .rb-panel { max-height: calc(100vh - 160px); overflow-y: auto; }
 }
 
 /* phones */
@@ -153,13 +176,13 @@ html[data-theme="dark"] .board-page .stage .text-input { filter: none; }
   .board-page header.topbar { padding: 8px; gap: 8px; }
   .board-page header.topbar .brand { display: none; }
   .board-page header.topbar .tb-left h1 { max-width: 24vw; }
-  .board-page header.topbar .tb-share { padding: 0 14px; font-size: 13px; }
-  .board-page .rb-root .rb-bar .rb-btn { width: 46px; height: 46px; }
-  .board-page .rb-root .rb-bar .rb-btn svg { width: 24px; height: 24px; }
-  .board-page .rb-root .rb-corner .rb-btn { width: 44px; height: 44px; }
-  .board-page .rb-root .rb-palette { bottom: 84px; border-radius: 18px; padding: 0 14px; }
-  .board-page .rb-root .rb-zoom { left: 12px; bottom: 12px; }
-  .board-page .rb-root .rb-left { left: 150px; bottom: 12px; }
-  .board-page .rb-root .rb-right { right: 12px; bottom: 92px; }
-  .board-page .chat-fab { width: 60px; height: 60px; right: 12px; bottom: 12px; }
+  .board-page header.topbar .tb-share,
+  .board-page header.topbar .tb-leave { padding: 0 10px; font-size: 12px; }
+  .board-page header.topbar .presence-count { display: none; }
+  .board-page .rb-root .rb-bar .rb-btn { width: 36px; height: 36px; }
+  .board-page .rb-root .rb-bar .rb-btn svg { width: 18px; height: 18px; }
+  .board-page .rb-root .rb-corner .rb-btn { width: 34px; height: 34px; }
+  .board-page .rb-root .rb-palette { bottom: 70px; border-radius: 18px; padding: 0 10px; }
+  .board-page .rb-root .rb-left { left: 12px; bottom: 12px; }
+  .board-page .chat-fab { width: 48px; height: 48px; right: 12px; bottom: 12px; }
 }

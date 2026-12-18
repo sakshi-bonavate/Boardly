@@ -1,8 +1,22 @@
 const jwt = require("jsonwebtoken");
+const mongoose = require("mongoose");
 const User = require("./models/User");
 const Room = require("./models/Room");
 const BoardElement = require("./models/BoardElement");
 const { getRole } = require("./middleware/roomAccess");
+
+const ChatMessage =
+  mongoose.models.ChatMessage ||
+  mongoose.model(
+    "ChatMessage",
+    new mongoose.Schema({
+      room: { type: String, index: true },
+      userId: String,
+      user: String,
+      text: String,
+      time: Number,
+    })
+  );
 
 const TYPES = ["stroke", "shape", "text", "note"];
 const isObj = (v) => v && typeof v === "object" && !Array.isArray(v);
@@ -21,7 +35,30 @@ module.exports = (io) => {
 
   const sendPresence = async (roomId) => {
     const socks = await io.in(roomId).fetchSockets();
-    io.to(roomId).emit("presence", socks.map((s) => ({ id: s.id, name: s.data.user.name })));
+    io.to(roomId).emit(
+      "presence",
+      socks.map((s) => ({
+        id: s.id,
+        userId: String(s.data.user._id),
+        name: s.data.user.name,
+      }))
+    );
+  };
+
+  const sendChatHistory = async (socket, roomId) => {
+    try {
+      const list = await ChatMessage.find({ room: roomId }).sort({ time: -1 }).limit(100).lean();
+      const me = String(socket.data.user._id);
+      socket.emit(
+        "chat:history",
+        list.reverse().map((m) => ({
+          sid: m.userId === me ? socket.id : m.userId,
+          user: m.user,
+          text: m.text,
+          time: m.time,
+        }))
+      );
+    } catch (e) { console.error(e.message); }
   };
 
   io.on("connection", (socket) => {
@@ -40,7 +77,19 @@ module.exports = (io) => {
         socket.data.role = role;
         await sendPresence(rid);
         ack?.({ role });
+        await sendChatHistory(socket, rid);
       } catch { ack?.({ error: "Failed" }); }
+    });
+
+    socket.on("room:leave", async (ack) => {
+      const rid = socket.data.roomId;
+      if (!rid) return ack?.({ ok: true });
+      socket.leave(rid);
+      socket.data.roomId = null;
+      socket.data.role = null;
+      socket.to(rid).emit("cursor:left", socket.id);
+      await sendPresence(rid);
+      ack?.({ ok: true });
     });
 
     // Live preview while drawing: not saved, may be dropped under load
@@ -88,6 +137,34 @@ module.exports = (io) => {
       if (socket.data.roomId)
         socket.volatile.to(socket.data.roomId).emit("cursor", {
           id: socket.id, name: socket.data.user.name, x, y });
+    });
+
+    let lastChat = 0;
+    socket.on("chat:send", async ({ text } = {}) => {
+      if (!socket.data.roomId || typeof text !== "string") return;
+      const roomId = socket.data.roomId;
+      const socks = await io.in(roomId).fetchSockets();
+      if (socks.length < 2) return;
+      const t = text.trim().slice(0, 500);
+      const now = Date.now();
+      if (!t || now - lastChat < 300) return;
+      lastChat = now;
+      const msg = { user: socket.data.user.name, text: t, time: now };
+      io.to(roomId).emit("chat:message", { sid: socket.id, ...msg });
+      try {
+        await ChatMessage.create({ room: roomId, userId: String(socket.data.user._id), ...msg });
+      } catch (e) { console.error(e.message); }
+    });
+
+    let lastReact = 0;
+    socket.on("reaction:send", ({ kind, emoji } = {}) => {
+      if (!socket.data.roomId) return;
+      if (kind !== "emoji" && kind !== "confetti") return;
+      const now = Date.now();
+      if (now - lastReact < 200) return;
+      lastReact = now;
+      const e = typeof emoji === "string" ? emoji.slice(0, 8) : "";
+      socket.to(socket.data.roomId).emit("reaction", { kind, emoji: e, from: socket.data.user.name });
     });
 
     socket.on("disconnect", () => {

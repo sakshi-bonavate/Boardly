@@ -2,7 +2,7 @@ import { useRef, useState, useEffect, useCallback, useImperativeHandle, forwardR
 import { io } from 'socket.io-client';
 
 const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || 'http://localhost:5000';
-const socket = io(SOCKET_URL, { autoConnect: true });
+const socket = io(SOCKET_URL, { autoConnect: false });
 
 const Canvas = forwardRef(({
   activeTool = 'pen',
@@ -28,6 +28,9 @@ const Canvas = forwardRef(({
     socket.on('connect', handleConnect);
     socket.on('disconnect', handleDisconnect);
 
+    socket.auth = { token: localStorage.getItem('boardly_token') };
+    socket.connect();
+
     if (socket.connected) {
       onSocketStatusChange?.(true);
     }
@@ -35,6 +38,7 @@ const Canvas = forwardRef(({
     return () => {
       socket.off('connect', handleConnect);
       socket.off('disconnect', handleDisconnect);
+      socket.disconnect();
     };
   }, [onSocketStatusChange]);
 
@@ -339,31 +343,24 @@ const Canvas = forwardRef(({
         return rPrev.slice(0, rPrev.length - 1);
       });
     },
-    exportAsPNG: () => {
+    exportAsJSON: () => {
       const canvas = canvasRef.current;
-      if (!canvas) return;
-      
-      // Create temporary canvas with dark workspace background for clean export
-      const tempCanvas = document.createElement('canvas');
-      tempCanvas.width = canvas.width;
-      tempCanvas.height = canvas.height;
-      const tCtx = tempCanvas.getContext('2d');
-
-      const dpr = window.devicePixelRatio || 1;
-      tCtx.scale(dpr, dpr);
-
-      // Fill background color
-      tCtx.fillStyle = '#0f172a';
-      tCtx.fillRect(0, 0, tempCanvas.width / dpr, tempCanvas.height / dpr);
-
-      // Draw all elements without grid lines
-      redrawCanvas(tCtx, elements);
-
-      // Trigger image download
+      const rect = canvas?.getBoundingClientRect();
+      const snapshot = {
+        app: 'boardly',
+        version: 1,
+        dimensions: {
+          width: Math.round(rect?.width || 0),
+          height: Math.round(rect?.height || 0),
+        },
+        elements,
+      };
+      const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' });
       const link = document.createElement('a');
-      link.download = `boardly-whiteboard-${Date.now()}.png`;
-      link.href = tempCanvas.toDataURL('image/png');
+      link.download = `boardly-whiteboard-${Date.now()}.json`;
+      link.href = URL.createObjectURL(blob);
       link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
     },
     canUndo: elements.length > 0,
     canRedo: redoStack.length > 0
@@ -386,4 +383,4 @@ const Canvas = forwardRef(({
   );
 });
 
-export default Canvas;
+export default Canvas;

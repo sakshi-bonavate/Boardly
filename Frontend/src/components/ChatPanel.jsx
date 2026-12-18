@@ -6,7 +6,7 @@ import "./chat.css";
 const timeOf = (t) =>
   new Date(t || Date.now()).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
-export default function ChatPanel({ socket }) {
+export default function ChatPanel({ socket, canChat = false, memberCount = 1 }) {
   const [open, setOpen] = useState(false);
   const [msgs, setMsgs] = useState([]);
   const [text, setText] = useState("");
@@ -17,12 +17,19 @@ export default function ChatPanel({ socket }) {
   openRef.current = open;
 
   useEffect(() => {
+    const onHistory = (list) => {
+      if (Array.isArray(list)) setMsgs(list);
+    };
     const onMsg = (m) => {
       setMsgs((p) => [...p, m]);
       if (!openRef.current) setUnread((u) => u + 1);
     };
+    socket.on("chat:history", onHistory);
     socket.on("chat:message", onMsg);
-    return () => socket.off("chat:message", onMsg);
+    return () => {
+      socket.off("chat:history", onHistory);
+      socket.off("chat:message", onMsg);
+    };
   }, [socket]);
 
   useEffect(() => {
@@ -34,6 +41,7 @@ export default function ChatPanel({ socket }) {
   }, [open]);
 
   const send = () => {
+    if (!canChat) return;
     const t = text.trim();
     if (!t) return;
     socket.emit("chat:send", { text: t });
@@ -52,19 +60,26 @@ export default function ChatPanel({ socket }) {
       {open && (
         <div className="chat-panel" role="dialog" aria-label="Live chat">
           <div className="chat-head">
-            <span className="chat-dot" />
+            <span className={`chat-dot ${canChat ? "" : "waiting"}`} />
             <span className="chat-title">Live chat</span>
+            <span className="chat-count">{memberCount} online</span>
             <button className="chat-close" onClick={toggle} aria-label="Close chat"><X size={20} /></button>
           </div>
 
           <div className="chat-body">
-            {msgs.length === 0 && (
+            {!canChat && (
+              <div className="chat-empty">
+                <MessageCircle size={40} />
+                <p>Live chat activates when 2 or more members are on this board.<br />Share the board to start chatting.</p>
+              </div>
+            )}
+            {canChat && msgs.length === 0 && (
               <div className="chat-empty">
                 <MessageCircle size={40} />
                 <p>No messages yet.<br />Say hi to your team!</p>
               </div>
             )}
-            {msgs.map((m, i) => {
+            {canChat && msgs.map((m, i) => {
               const mine = m.sid === socket.id;
               return (
                 <div key={i} className={`chat-row ${mine ? "me" : ""}`}>
@@ -86,8 +101,11 @@ export default function ChatPanel({ socket }) {
 
           <div className="chat-input">
             <input ref={inputRef} value={text} onChange={(e) => setText(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && send()} placeholder="Type a message…" maxLength={500} />
-            <button onClick={send} disabled={!text.trim()} aria-label="Send"><Send size={20} /></button>
+              disabled={!canChat}
+              onKeyDown={(e) => e.key === "Enter" && send()}
+              placeholder={canChat ? "Type a message…" : "Waiting for 2+ members…"}
+              maxLength={500} />
+            <button onClick={send} disabled={!canChat || !text.trim()} aria-label="Send"><Send size={20} /></button>
           </div>
         </div>
       )}

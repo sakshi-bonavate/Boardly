@@ -39,8 +39,6 @@ export function AuthProvider({ children }) {
     method: "POST",
     body: { name, email, password }
   });
-
-   //save(d.token, d.user);
 };
 
   useEffect(() => {

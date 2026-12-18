@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  Maximize, Hand, Pencil, Highlighter, Minus, MoveRight, Square, Circle, Type, StickyNote, Eraser,
-  RotateCcw, RotateCw, Download, SlidersHorizontal, ChevronLeft, ChevronRight, ZoomIn, ZoomOut,
+  Hand, Pencil, Highlighter, Minus, MoveRight, Square, Circle, Type, StickyNote, Eraser,
+  RotateCcw, RotateCw, SlidersHorizontal, ChevronLeft, ChevronRight,
   Timer, Smile, Eye, EyeOff, Expand, MessageSquare, Share2, Grid3x3, PartyPopper, HelpCircle,
   MousePointer2, Shapes,
 } from "lucide-react";
@@ -55,9 +55,8 @@ const EMOJIS = ["👍", "❤️", "🎉", "😂", "🔥"];
 const CONFETTI = ["🎉", "✨", "🎊"];
 
 export default function Toolbar({ tool, setTool, color, setColor, size, setSize, dash, setDash, fill, setFill,
-  canEdit, undo, redo, canUndo, canRedo, onExport,
-  zoom, onZoomIn, onZoomOut, onZoomReset, onFitContent, onReact }) {
-  const [showProps, setShowProps] = useState(true);
+  canEdit, undo, redo, canUndo, canRedo, onReact }) {
+  const [showProps, setShowProps] = useState(false);
   const [menu, setMenu] = useState(null);      // "timer" | "react" | null
   const [seconds, setSeconds] = useState(0);
   const [focus, setFocus] = useState(false);
@@ -190,12 +189,12 @@ export default function Toolbar({ tool, setTool, color, setColor, size, setSize,
         <div className="rb-drop">
           {menu === "timer"
             ? [1, 3, 5].map((m) => (
-                <button key={m} className="rb-btn"
-                  onClick={() => { setSeconds(m * 60); setMenu(null); }}>{m}m</button>
-              ))
+              <button key={m} className="rb-btn"
+                onClick={() => { setSeconds(m * 60); setMenu(null); }}>{m}m</button>
+            ))
             : EMOJIS.map((e) => (
-                <button key={e} className="rb-btn" onClick={() => react(e)}>{e}</button>
-              ))}
+              <button key={e} className="rb-btn" onClick={() => react(e)}>{e}</button>
+            ))}
         </div>
       )}
 
@@ -229,13 +228,8 @@ export default function Toolbar({ tool, setTool, color, setColor, size, setSize,
       </div>
 
       {shapeOpen && canEdit && (
-        <div ref={shapeMenuRef} role="menu" aria-label="Shapes"
-          style={{
-            position: "fixed", left: shapePos.left, top: shapePos.top, zIndex: 40, width: 214,
-            display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 6, padding: 8,
-            background: "var(--rb-card)", border: "1px solid var(--rb-line)", borderRadius: 14,
-            boxShadow: "var(--rb-shadow-2)",
-          }}>
+        <div ref={shapeMenuRef} role="menu" aria-label="Shapes" className="rb-shapes"
+          style={{ left: shapePos.left, top: shapePos.top }}>
           {SHAPE_ITEMS.map(({ id, label, Icon, glyph }) => (
             <button key={id} role="menuitem" title={label} aria-label={label}
               className={`rb-btn ${tool === id ? "rb-on" : ""}`}
@@ -329,32 +323,11 @@ export default function Toolbar({ tool, setTool, color, setColor, size, setSize,
         </button>
       ))}
 
-      <div className="rb-corner rb-zoom" role="group" aria-label="Zoom">
-        <button className="rb-btn rb-zstep" onClick={onZoomOut} aria-label="Zoom out" title="Zoom out (Ctrl -)">
-          <ZoomOut size={17} />
-        </button>
-        <button className="rb-btn rb-zlevel" onClick={onZoomReset} title="Fit board to screen (Ctrl 0)">
-          {Math.round(zoom * 100)}%
-        </button>
-        <button className="rb-btn rb-zstep" onClick={onZoomIn} aria-label="Zoom in" title="Zoom in (Ctrl +)">
-          <ZoomIn size={17} />
-        </button>
-        <button className="rb-btn" onClick={onFitContent} aria-label="Fit to content" title="Fit to content">
-          <Maximize size={17} />
-        </button>
-      </div>
-
       <div className="rb-corner rb-left">
         <button className="rb-btn" disabled={!canEdit || !canUndo} onClick={undo}
           aria-label="Undo" title="Undo (Ctrl+Z)"><RotateCcw size={17} /></button>
         <button className="rb-btn" disabled={!canEdit || !canRedo} onClick={redo}
           aria-label="Redo" title="Redo (Ctrl+Y)"><RotateCw size={17} /></button>
-      </div>
-
-      <div className="rb-corner rb-right">
-        <button className="rb-btn" onClick={onExport} aria-label="Export PNG" title="Export as PNG">
-          <Download size={17} />
-        </button>
       </div>
     </div>
   );

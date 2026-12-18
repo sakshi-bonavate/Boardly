@@ -3,6 +3,7 @@ const crypto = require("crypto");
 const mongoose = require("mongoose");
 const Room = require("../models/Room");
 const BoardElement = require("../models/BoardElement");
+const Board = require("../models/Board");
 
 exports.createRoom = async (req, res) => {
   const { name, inviteRole = "editor" } = req.body;
@@ -35,7 +36,18 @@ exports.myRooms = async (req, res) => {
     .select("name code owner updatedAt")
     .sort("-updatedAt");
 
-  res.json(rooms);
+  if (!rooms.length) return res.json([]);
+
+  const savedRoomIds = new Set(
+    (
+      await Board.distinct("roomId", {
+        roomId: { $in: rooms.map((r) => r._id) },
+        "elements.0": { $exists: true },
+      })
+    ).map(String)
+  );
+
+  res.json(rooms.filter((r) => savedRoomIds.has(String(r._id))));
 };
 
 exports.joinRoom = async (req, res) => {
@@ -62,6 +74,11 @@ exports.joinRoom = async (req, res) => {
     });
 
     await room.save();
+
+    const io = req.app.get("io");
+    if (io) {
+      io.in(String(room._id)).emit("room:members");
+    }
   }
 
   res.json(room);
@@ -170,12 +187,153 @@ exports.removeMember = async (req, res) => {
   res.json({ ok: true });
 };
 
+const serializeBoardElement = (el) => {
+  const d = el.data || {};
+  return {
+    id: String(el._id),
+    _id: el._id,
+    type: el.type,
+    size: typeof el.size === "number" ? el.size : (d.size ?? d.fontSize ?? null),
+    dimensions: el.dimensions && typeof el.dimensions === "object" ? el.dimensions : {},
+    data: d,
+  };
+};
+
+const normalizeElements = (elements) =>
+  elements
+    .filter((el) => el && typeof el.type === "string" && el.type.trim() && el.data && typeof el.data === "object" && !Array.isArray(el.data))
+    .map((el) => {
+      const rawId = el._id || el.id;
+      const oid = mongoose.isValidObjectId(rawId)
+        ? new mongoose.Types.ObjectId(rawId)
+        : new mongoose.Types.ObjectId();
+      return {
+        _id: oid,
+        id: String(oid),
+        type: el.type.trim(),
+        size: typeof el.size === "number" ? el.size : (el.data.size ?? el.data.fontSize ?? null),
+        dimensions: el.dimensions && typeof el.dimensions === "object" ? el.dimensions : {},
+        data: el.data,
+      };
+    });
+
 exports.getBoard = async (req, res) => {
-  const elements = await BoardElement.find({
+  let elements = await BoardElement.find({
     room: req.room._id,
   }).sort("createdAt");
 
+  if (!elements.length) {
+    const saved = await Board.findOne({ roomId: req.room._id });
+    if (saved && saved.elements.length) {
+      const docs = saved.elements.map((el) => ({
+        _id: mongoose.isValidObjectId(el._id || el.id) ? (el._id || el.id) : new mongoose.Types.ObjectId(),
+        room: req.room._id,
+        type: el.type,
+        data: el.data,
+        createdBy: saved.ownerId,
+      }));
+      elements = await BoardElement.insertMany(docs);
+    }
+  }
+
   res.json(elements);
+};
+
+// Save or update (upsert) the room's full editable Board document in MongoDB
+exports.saveBoard = async (req, res) => {
+  const { title, dimensions, elements } = req.body || {};
+  if (!Array.isArray(elements)) {
+    return res.status(400).json({ message: "Elements array required" });
+  }
+
+  const roomId = req.room._id;
+  const normalized = normalizeElements(elements);
+  const dims = dimensions && typeof dimensions === "object"
+    ? {
+      width: Number(dimensions.width) || 1600,
+      height: Number(dimensions.height) || 900,
+      noteWidth: Number(dimensions.noteWidth) || 200,
+      noteHeight: Number(dimensions.noteHeight) || 160,
+    }
+    : { width: 1600, height: 900, noteWidth: 200, noteHeight: 160 };
+
+  const board = await Board.findOneAndUpdate(
+    { roomId },
+    {
+      $set: {
+        ownerId: req.room.owner,
+        title: typeof title === "string" && title.trim() ? title.trim() : req.room.name,
+        dimensions: dims,
+        elements: normalized,
+      },
+      $setOnInsert: {
+        boardId: new mongoose.Types.ObjectId(),
+        roomId,
+      },
+    },
+    { upsert: true, returnDocument: "after" }
+  );
+
+  // Sync live BoardElement collection preserving element IDs
+  await BoardElement.deleteMany({ room: roomId });
+  const docs = normalized.map((el) => ({
+    _id: el._id,
+    room: roomId,
+    type: el.type,
+    data: el.data,
+    createdBy: req.user._id,
+  }));
+  const synced = docs.length ? await BoardElement.insertMany(docs) : [];
+
+  const io = req.app.get("io");
+  if (io) {
+    io.in(String(roomId)).emit("board:reset", synced);
+  }
+
+  res.json({
+    board,
+    elements: synced.map((el, i) => ({
+      ...serializeBoardElement(el),
+      size: normalized[i]?.size ?? null,
+      dimensions: normalized[i]?.dimensions ?? {},
+    })),
+  });
+};
+
+// Retrieve the saved Board document from MongoDB
+exports.getSavedBoard = async (req, res) => {
+  const board = await Board.findOne({ roomId: req.room._id });
+  if (!board) {
+    return res.status(404).json({ message: "No saved board found in MongoDB" });
+  }
+  res.json(board);
+};
+
+// Restore the live room elements from the saved Board document in MongoDB
+exports.restoreBoard = async (req, res) => {
+  const board = await Board.findOne({ roomId: req.room._id });
+  if (!board) {
+    return res.status(404).json({ message: "No saved board found in MongoDB" });
+  }
+
+  const roomId = req.room._id;
+  await BoardElement.deleteMany({ room: roomId });
+
+  const docs = board.elements.map((el) => ({
+    _id: mongoose.isValidObjectId(el._id || el.id) ? (el._id || el.id) : new mongoose.Types.ObjectId(),
+    room: roomId,
+    type: el.type,
+    data: el.data,
+    createdBy: req.user._id,
+  }));
+  const restored = docs.length ? await BoardElement.insertMany(docs) : [];
+
+  const io = req.app.get("io");
+  if (io) {
+    io.in(String(roomId)).emit("board:reset", restored);
+  }
+
+  res.json({ board, elements: restored });
 };
 
 exports.addElement = async (req, res) => {
@@ -274,8 +432,12 @@ exports.deleteElement = async (req, res) => {
 exports.deleteRoom = async (req, res) => {
   const roomId = req.room._id;
 
-  // Delete all saved board elements belonging to this room
+  // Delete all saved board elements, board document, and chat messages belonging to this room
   await BoardElement.deleteMany({ room: roomId });
+  await Board.deleteOne({ roomId });
+  if (mongoose.models.ChatMessage) {
+    await mongoose.models.ChatMessage.deleteMany({ room: String(roomId) });
+  }
 
   // Delete the room itself
   await Room.deleteOne({ _id: roomId });

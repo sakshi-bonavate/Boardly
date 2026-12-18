@@ -18,7 +18,7 @@ exports.register = async (req, res) => {
     const user = await User.create({ name, email, password: hashed });
     res.status(201).json({ token: sign(user._id),
       user: { id: user._id, name: user.name, email: user.email } });
-  } catch (e) { res.status(500).json({ message: "Server error" }); }
+  } catch { res.status(500).json({ message: "Server error" }); }
 };
 
 exports.login = async (req, res) => {
@@ -30,5 +30,5 @@ exports.login = async (req, res) => {
       return res.status(401).json({ message: "Invalid credentials" });
     res.json({ token: sign(user._id),
       user: { id: user._id, name: user.name, email: user.email } });
-  } catch (e) { res.status(500).json({ message: "Server error" }); }
+  } catch { res.status(500).json({ message: "Server error" }); }
 };

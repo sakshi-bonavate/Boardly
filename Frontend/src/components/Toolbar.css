@@ -31,6 +31,12 @@ html[data-theme="dark"] .board-page {
   display: flex; align-items: center; gap: 2px; padding: 4px; max-width: calc(100vw - 16px);
   background: var(--rb-card); border: 1px solid var(--rb-line); border-radius: 14px; box-shadow: var(--rb-shadow-1);
 }
+.rb-root .rb-shapes {
+  position: fixed; z-index: 40; width: 214px;
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 8px;
+  background: var(--rb-card); color: var(--rb-ink); border: 1px solid var(--rb-line);
+  border-radius: 14px; box-shadow: var(--rb-shadow-2);
+}
 .rb-root .rb-slot { display: flex; align-items: center; gap: 2px; }
 .rb-root .rb-sep { width: 1px; height: 22px; background: var(--rb-line); margin: 0 4px; }
 .rb-root .rb-btn {
@@ -123,9 +129,6 @@ html[data-theme="dark"] .rb-root .rb-dot { filter: invert(93%) hue-rotate(180deg
   background: var(--rb-card); border: 1px solid var(--rb-line); border-radius: 14px; box-shadow: var(--rb-shadow-1);
 }
 .rb-root .rb-left { left: 50%; transform: translateX(-50%); }
-.rb-root .rb-right { right: 16px; }
-.rb-root .rb-zoom { left: 16px; }
-.rb-root .rb-btn.rb-zlevel { width: 52px; font-size: 12px; font-weight: 600; }
 
 
 .rb-menuwrap { position: relative; }
@@ -230,11 +233,6 @@ html[data-theme="dark"] .board-page .stage-wrap { background: #121212; }
 /* the open menu and the Properties panel share the top-left corner: show one at a time */
 .board-page:has(.rb-menu) .rb-panel,
 .board-page:has(.rb-menu) .rb-expand { visibility: hidden; }
-
-/* small screens: pinch to zoom, keep only the % button (tap it to fit) */
-@media (max-width: 700px) {
-  .rb-root .rb-zstep { display: none; }
-}
 .rb-btn{transition:transform .15s ease,background .15s ease,box-shadow .15s ease}
 .rb-btn:not(:disabled):hover{transform:translateY(-2px)}
 .rb-btn:not(:disabled):active{transform:scale(.92)}

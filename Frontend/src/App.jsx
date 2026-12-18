@@ -15,9 +15,7 @@ import {
   RotateCcw,
   RotateCw,
   Grid,
-  Sparkles,
-  Layers,
-  Palette
+  Sparkles
 } from 'lucide-react';
 
 const COLOR_PRESETS = [
@@ -52,7 +50,7 @@ function App() {
   };
 
   const handleExport = () => {
-    canvasRef.current?.exportAsPNG();
+    canvasRef.current?.exportAsJSON();
   };
 
   return (
@@ -82,7 +80,7 @@ function App() {
 
           <button className="action-btn primary" onClick={handleExport}>
             <Download size={16} />
-            Export PNG
+            Export JSON
           </button>
         </div>
       </header>
@@ -287,4 +285,4 @@ function App() {
   );
 }
 
-export default App;
+export default App;
