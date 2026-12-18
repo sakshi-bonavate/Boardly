@@ -1,26 +1,42 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Maximize, Hand, Pencil, Highlighter, Minus, MoveRight, Square, Circle, Type, StickyNote, Eraser,
   RotateCcw, RotateCw, Download, SlidersHorizontal, ChevronLeft, ChevronRight, ZoomIn, ZoomOut,
   Timer, Smile, Eye, EyeOff, Expand, MessageSquare, Share2, Grid3x3, PartyPopper, HelpCircle,
+  MousePointer2, Shapes,
 } from "lucide-react";
 import "./Toolbar.css";
 
-// ids must match Board.jsx (arrow and marker are handled there)
+// ids must match Board.jsx (arrow, marker, select and poly:* are handled there)
 const TOOLS = [
+  { id: "select", label: "Select / Move", hot: "v", Icon: MousePointer2 },
   { id: "hand", label: "Hand (pan)", hot: "g", Icon: Hand },
   { id: "pen", label: "Pen", hot: "p", Icon: Pencil },
   { id: "marker", label: "Highlighter", hot: "h", Icon: Highlighter },
   { id: "line", label: "Line", hot: "l", Icon: Minus },
   { id: "arrow", label: "Arrow", hot: "a", Icon: MoveRight },
-  { id: "rect", label: "Rectangle", hot: "r", Icon: Square },
-  { id: "ellipse", label: "Ellipse", hot: "o", Icon: Circle },
   { id: "text", label: "Text", hot: "t", Icon: Type },
   { id: "note", label: "Sticky note", hot: "n", Icon: StickyNote },
   { id: "eraser", label: "Eraser", hot: "e", Icon: Eraser },
 ];
 const GAP_BEFORE = new Set(["line", "text", "eraser"]);
 const FILLABLE = new Set(["rect", "ellipse"]);
+
+// everything inside the Shapes menu
+const SHAPE_ITEMS = [
+  { id: "rect", label: "Rectangle", hot: "r", Icon: Square },
+  { id: "ellipse", label: "Circle", hot: "o", Icon: Circle },
+  { id: "poly:triangle", label: "Triangle", glyph: "△" },
+  { id: "poly:diamond", label: "Diamond", glyph: "◇" },
+  { id: "poly:pentagon", label: "Pentagon", glyph: "⬠" },
+  { id: "poly:hexagon", label: "Hexagon", glyph: "⬡" },
+  { id: "poly:star", label: "Star", glyph: "☆" },
+  { id: "poly:heart", label: "Heart", glyph: "♡" },
+  { id: "poly:rightArrow", label: "Block arrow", glyph: "➔" },
+  { id: "poly:plus", label: "Plus", glyph: "✚" },
+  { id: "poly:parallelogram", label: "Parallelogram", glyph: "▱" },
+  { id: "poly:trapezoid", label: "Trapezoid", glyph: "⏢" },
+];
 
 //  Properties panel values
 const COLORS = ["#000000", "#f472b6", "#fb923c", "#facc15", "#4ade80", "#22d3ee", "#60a5fa", "#818cf8", "#c084fc"];
@@ -45,6 +61,10 @@ export default function Toolbar({ tool, setTool, color, setColor, size, setSize,
   const [seconds, setSeconds] = useState(0);
   const [focus, setFocus] = useState(false);
   const [floating, setFloating] = useState([]);
+  const [shapeOpen, setShapeOpen] = useState(false);
+  const [shapePos, setShapePos] = useState({ left: 90, top: 100 });
+  const shapeBtnRef = useRef(null);
+  const shapeMenuRef = useRef(null);
 
   // countdown timer
   useEffect(() => {
@@ -61,6 +81,23 @@ export default function Toolbar({ tool, setTool, color, setColor, size, setSize,
       ? document.exitFullscreen()
       : document.documentElement.requestFullscreen();
 
+  const openShapes = () => {
+    const r = shapeBtnRef.current?.getBoundingClientRect();
+    if (r) setShapePos({ left: r.right + 12, top: Math.max(70, Math.min(r.top - 8, window.innerHeight - 250)) });
+    setShapeOpen((v) => !v);
+  };
+
+  // close the Shapes menu when clicking anywhere else
+  useEffect(() => {
+    if (!shapeOpen) return;
+    const away = (e) => {
+      if (shapeMenuRef.current?.contains(e.target) || shapeBtnRef.current?.contains(e.target)) return;
+      setShapeOpen(false);
+    };
+    window.addEventListener("mousedown", away);
+    return () => window.removeEventListener("mousedown", away);
+  }, [shapeOpen]);
+
   // single-letter shortcuts
   useEffect(() => {
     if (!canEdit) return;
@@ -68,7 +105,8 @@ export default function Toolbar({ tool, setTool, color, setColor, size, setSize,
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const t = e.target;
       if (/INPUT|TEXTAREA|SELECT/.test(t.tagName) || t.isContentEditable) return;
-      const hit = TOOLS.find((x) => x.hot === e.key.toLowerCase());
+      const k = e.key.toLowerCase();
+      const hit = [...TOOLS, ...SHAPE_ITEMS].find((x) => x.hot === k);
       if (hit) setTool(hit.id);
     };
     window.addEventListener("keydown", onKey);
@@ -76,6 +114,8 @@ export default function Toolbar({ tool, setTool, color, setColor, size, setSize,
   }, [canEdit, setTool]);
 
   const pct = ((size - 1) / 29) * 100;
+  const shapeActive = tool === "rect" || tool === "ellipse" || tool.startsWith("poly:");
+  const currentShape = SHAPE_ITEMS.find((s) => s.id === tool);
 
   return (
     <div className="rb-root">
@@ -97,7 +137,7 @@ export default function Toolbar({ tool, setTool, color, setColor, size, setSize,
           <PartyPopper size={18} />
         </button>
         <button className="rb-btn" title="Shortcuts" aria-label="Shortcuts"
-          onClick={() => alert(TOOLS.map((t) => `${t.hot.toUpperCase()}: ${t.label}`).join("\n"))}>
+          onClick={() => alert([...TOOLS, ...SHAPE_ITEMS].filter((t) => t.hot).map((t) => `${t.hot.toUpperCase()}: ${t.label}`).join("\n"))}>
           <HelpCircle size={18} />
         </button>
         <button className="rb-btn" title="Timer" aria-label="Timer" onClick={() => toggleMenu("timer")}>
@@ -146,13 +186,40 @@ export default function Toolbar({ tool, setTool, color, setColor, size, setSize,
             {GAP_BEFORE.has(id) && <span className="rb-sep" aria-hidden="true" />}
             <button className={`rb-btn ${tool === id ? "rb-on" : ""}`} disabled={!canEdit}
               aria-pressed={tool === id} aria-label={label} title={`${label} (${hot.toUpperCase()})`}
-              onClick={() => setTool(id)}>
+              onClick={() => { setTool(id); setShapeOpen(false); }}>
               <Icon size={18} />
               <span className="rb-hot" aria-hidden="true">{hot.toUpperCase()}</span>
             </button>
+            {id === "arrow" && (
+              <button ref={shapeBtnRef} className={`rb-btn ${shapeActive ? "rb-on" : ""}`} disabled={!canEdit}
+                aria-label="Shapes" aria-expanded={shapeOpen} title="Shapes" onClick={openShapes}>
+                {currentShape?.glyph
+                  ? <span style={{ fontSize: 20, lineHeight: 1 }}>{currentShape.glyph}</span>
+                  : currentShape?.Icon ? <currentShape.Icon size={18} /> : <Shapes size={18} />}
+              </button>
+            )}
           </span>
         ))}
       </div>
+
+      {shapeOpen && canEdit && (
+        <div ref={shapeMenuRef} role="menu" aria-label="Shapes"
+          style={{
+            position: "fixed", left: shapePos.left, top: shapePos.top, zIndex: 40, width: 214,
+            display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 6, padding: 8,
+            background: "var(--rb-card)", border: "1px solid var(--rb-line)", borderRadius: 14,
+            boxShadow: "var(--rb-shadow-2)",
+          }}>
+          {SHAPE_ITEMS.map(({ id, label, Icon, glyph }) => (
+            <button key={id} role="menuitem" title={label} aria-label={label}
+              className={`rb-btn ${tool === id ? "rb-on" : ""}`}
+              style={{ width: "100%", height: 42 }}
+              onClick={() => { setTool(id); setShapeOpen(false); }}>
+              {Icon ? <Icon size={19} /> : <span style={{ fontSize: 22, lineHeight: 1 }}>{glyph}</span>}
+            </button>
+          ))}
+        </div>
+      )}
 
       {canEdit && !focus && (
         <div className="rb-palette" role="group" aria-label="Colors">

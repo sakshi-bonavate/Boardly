@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useLocation, useNavigate } from "react-router-dom";
 import { io } from "socket.io-client";
 import { api, API } from "../api";
 import { useAuth } from "../AuthContext";
@@ -15,6 +15,7 @@ import "../animations.css";
 import "../topbar.css";
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const r1 = (v) => Math.round(v * 10) / 10;
 
 // Zoom is relative to "fit": 1 means the whole W x H area fits the window.
 const MIN_ZOOM = 0.25;
@@ -24,6 +25,90 @@ const camera = (view, box) => {
   const s = (Math.min(box.w / W, box.h / H) || 1) * view.zoom;
   return { s, x: box.w / 2 - view.cx * s, y: box.h / 2 - view.cy * s, zoom: view.zoom };
 };
+
+// ---------- extra shapes (saved as closed strokes, so no server change is needed) ----------
+const POLY = {
+  triangle: [[0.5, 0], [1, 1], [0, 1]],
+  diamond: [[0.5, 0], [1, 0.5], [0.5, 1], [0, 0.5]],
+  pentagon: [[0.5, 0], [1, 0.38], [0.81, 1], [0.19, 1], [0, 0.38]],
+  hexagon: [[0.25, 0], [0.75, 0], [1, 0.5], [0.75, 1], [0.25, 1], [0, 0.5]],
+  parallelogram: [[0.2, 0], [1, 0], [0.8, 1], [0, 1]],
+  trapezoid: [[0.2, 0], [0.8, 0], [1, 1], [0, 1]],
+  rightArrow: [[0, 0.3], [0.6, 0.3], [0.6, 0], [1, 0.5], [0.6, 1], [0.6, 0.7], [0, 0.7]],
+  plus: [[0.35, 0], [0.65, 0], [0.65, 0.35], [1, 0.35], [1, 0.65], [0.65, 0.65], [0.65, 1], [0.35, 1], [0.35, 0.65], [0, 0.65], [0, 0.35], [0.35, 0.35]],
+  star: Array.from({ length: 10 }, (_, k) => {
+    const a = -Math.PI / 2 + (k * Math.PI) / 5, r = k % 2 ? 0.4 : 1;
+    return [0.5 + 0.5 * r * Math.cos(a), 0.5 + 0.5 * r * Math.sin(a)];
+  }),
+  heart: Array.from({ length: 48 }, (_, k) => {
+    const t = (k / 48) * Math.PI * 2;
+    const x = 16 * Math.sin(t) ** 3;
+    const y = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t);
+    return [(x + 16) / 32, (12 - y) / 29];
+  }),
+};
+const SHAPES = [
+  { id: "triangle", icon: "△", label: "Triangle" },
+  { id: "diamond", icon: "◇", label: "Diamond" },
+  { id: "pentagon", icon: "⬠", label: "Pentagon" },
+  { id: "hexagon", icon: "⬡", label: "Hexagon" },
+  { id: "star", icon: "☆", label: "Star" },
+  { id: "heart", icon: "♡", label: "Heart" },
+  { id: "rightArrow", icon: "➔", label: "Block arrow" },
+  { id: "plus", icon: "✚", label: "Plus" },
+  { id: "parallelogram", icon: "▱", label: "Parallelogram" },
+  { id: "trapezoid", icon: "⏢", label: "Trapezoid" },
+];
+
+const buildPoly = (name, x1, y1, x2, y2) => {
+  const unit = POLY[name];
+  const L = Math.min(x1, x2), T = Math.min(y1, y2), w = Math.abs(x2 - x1), h = Math.abs(y2 - y1);
+  const pts = [...unit, unit[0]].map(([u, v]) => [L + u * w, T + v * h]);
+  const out = [pts[0]];
+  for (let i = 1; i < pts.length; i++) {          // many small steps keep the corners sharp
+    const [ax, ay] = pts[i - 1], [bx, by] = pts[i];
+    const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / 8));
+    for (let k = 1; k <= n; k++) out.push([ax + ((bx - ax) * k) / n, ay + ((by - ay) * k) / n]);
+  }
+  return out.map(([x, y]) => [r1(x), r1(y)]);
+};
+
+// ---------- select + move helpers ----------
+const segDist = (px, py, ax, ay, bx, by) => {
+  const dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy;
+  const t = l ? clamp(((px - ax) * dx + (py - ay) * dy) / l, 0, 1) : 0;
+  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+};
+
+const boundsOf = (el) => {
+  const d = el.data || {};
+  const pad = (d.size || 4) / 2;
+  if (el.type === "stroke") {
+    const p = d.points || [];
+    if (!p.length) return null;
+    const xs = p.map((q) => q[0]), ys = p.map((q) => q[1]);
+    return [Math.min(...xs) - pad, Math.min(...ys) - pad, Math.max(...xs) + pad, Math.max(...ys) + pad];
+  }
+  if (el.type === "shape")
+    return [Math.min(d.x1, d.x2) - pad, Math.min(d.y1, d.y2) - pad, Math.max(d.x1, d.x2) + pad, Math.max(d.y1, d.y2) + pad];
+  if (el.type === "text") {
+    const fs = d.fontSize || 20;
+    return [d.x, d.y, d.x + Math.max(1, (d.text || "").length) * fs * 0.6, d.y + fs * 1.3];
+  }
+  return null;
+};
+
+const moveData = (type, d, dx, dy) => {
+  if (type === "stroke") return { ...d, points: d.points.map(([x, y]) => [r1(x + dx), r1(y + dy)]) };
+  if (type === "shape") return { ...d, x1: r1(d.x1 + dx), y1: r1(d.y1 + dy), x2: r1(d.x2 + dx), y2: r1(d.y2 + dy) };
+  if (type === "text") return { ...d, x: r1(d.x + dx), y: r1(d.y + dy) };
+  return d;
+};
+
+const barBtn = (on) => ({
+  padding: "8px 12px", fontSize: 15, fontWeight: 600, cursor: "pointer", color: "#fff",
+  background: on ? "#6366f1" : "rgba(255,255,255,.12)", border: "1px solid rgba(255,255,255,.2)", borderRadius: 10,
+});
 
 export default function Board() {
   const { id } = useParams();
@@ -48,6 +133,8 @@ export default function Board() {
   const [theme, setTheme] = useTheme();
   const [toast, setToast] = useState("");
   const [sock, setSock] = useState(null);   // socket for the chat panel
+  const [selId, setSelId] = useState(null);
+  const [shapeMenu, setShapeMenu] = useState(false);
   const fileInputRef = useRef(null);
   const [, bump] = useState(0);
 
@@ -73,6 +160,7 @@ export default function Board() {
   const viewRef = useRef({ zoom: 1, cx: W / 2, cy: H / 2 });   // my own zoom/pan, not shared
   const boxRef = useRef({ w: 0, h: 0 });
   const panRef = useRef(null);       // mouse drag that is moving the view
+  const dragRef = useRef(null);      // drag that is moving a selected item
   const touchesRef = useRef(new Map());
   const pinchRef = useRef(false);
   const tapRef = useRef(null);       // pointer that will place a text box or note
@@ -80,8 +168,6 @@ export default function Board() {
   const overRef = useRef(false);
   const [cam, setCam] = useState(() => camera({ zoom: 1, cx: W / 2, cy: H / 2 }, { w: W, h: H }));
   const [spaceDown, setSpaceDown] = useState(false);
-
-  const setTextBox = (v) => { textRef.current = v; _setTextBox(v); };
 
   // ---------- rendering ----------
   const draw = useCallback(() => {
@@ -96,9 +182,14 @@ export default function Board() {
       ].filter(Boolean);
       const v = camera(viewRef.current, boxRef.current);
       const dpr = window.devicePixelRatio || 1;
-      renderAll(c.getContext("2d"), elementsRef.current, previews, { s: v.s * dpr, x: v.x * dpr, y: v.y * dpr });
+      // while a text is being edited, hide the old copy so it is not drawn twice
+      const editing = textRef.current?.id;
+      const els = editing ? elementsRef.current.filter((x) => x._id !== editing) : elementsRef.current;
+      renderAll(c.getContext("2d"), els, previews, { s: v.s * dpr, x: v.x * dpr, y: v.y * dpr });
     });
   }, []);
+
+  const setTextBox = (v) => { textRef.current = v; _setTextBox(v); draw(); };
 
   const setEls = useCallback((fn) => {
     const next = typeof fn === "function" ? fn(elementsRef.current) : fn;
@@ -108,6 +199,8 @@ export default function Board() {
   }, [draw]);
 
   useEffect(() => { draw(); }, [room, draw]);
+
+  useEffect(() => { if (tool !== "select") setSelId(null); }, [tool]);
 
   // ---------- zoom + pan ----------
   const applyView = useCallback((next) => {
@@ -296,7 +389,6 @@ export default function Board() {
     const s = socketRef.current;
     if (!s) return resolve(null);
     s.timeout(5000).emit("element:add", { type, data }, (err, el) => {
-      //if (err || !el || !el._id) return resolve(null);
       if (err || !el || !el._id) console.log("SAVE FAILED:", err, el);
       if (err || !el || !el._id) return resolve(null);
       setEls((p) => [...p.filter((x) => x._id !== el._id), el]);
@@ -334,16 +426,27 @@ export default function Board() {
     undoRef.current.push(a);
     bump((n) => n + 1);
   };
-  latest.current = { undo, redo, canEdit };
+
+  const delSel = () => {
+    const el = elementsRef.current.find((x) => x._id === selId);
+    if (!el) return;
+    deleteEl(el._id);
+    record({ kind: "remove", id: el._id, type: el.type, data: el.data });
+    setSelId(null);
+  };
+  latest.current = { undo, redo, canEdit, selId, delSel };
 
   useEffect(() => {
     const onKey = (e) => {
       if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+      const L = latest.current;
+      if (!L.canEdit) return;
+      if ((e.key === "Delete" || e.key === "Backspace") && L.selId) { e.preventDefault(); L.delSel(); return; }
       const mod = e.ctrlKey || e.metaKey;
-      if (!mod || !latest.current.canEdit) return;
+      if (!mod) return;
       const k = e.key.toLowerCase();
-      if (k === "z" && !e.shiftKey) { e.preventDefault(); latest.current.undo(); }
-      else if (k === "y" || (k === "z" && e.shiftKey)) { e.preventDefault(); latest.current.redo(); }
+      if (k === "z" && !e.shiftKey) { e.preventDefault(); L.undo(); }
+      else if (k === "y" || (k === "z" && e.shiftKey)) { e.preventDefault(); L.redo(); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -378,6 +481,18 @@ export default function Board() {
     record({ kind: "remove", id: eid, type: el.type, data: el.data });
   };
 
+  // ---------- template from dashboard ----------
+  const location = useLocation();
+  const nav = useNavigate();
+  const templateDone = useRef(false);
+  useEffect(() => {
+    const items = location.state?.items;
+    if (!items || templateDone.current || status !== "live" || !canEdit) return;
+    templateDone.current = true;
+    nav(location.pathname, { replace: true, state: null });
+    (async () => { for (const it of items) await addEl(it.type, it.data); })();
+  }, [status, canEdit]);
+
   // ---------- drawing ----------
   const local = (e) => {
     const r = wrapRef.current.getBoundingClientRect();
@@ -390,6 +505,28 @@ export default function Board() {
   };
   // smallest movement worth recording; gets finer as you zoom in
   const detail = (units) => units / Math.max(1, camera(viewRef.current, boxRef.current).s);
+
+  // find the top-most item under a board point (optionally only one type)
+  const hitTest = (x, y, only) => {
+    const tol = 10 / camera(viewRef.current, boxRef.current).s;
+    const els = elementsRef.current;
+    for (let i = els.length - 1; i >= 0; i--) {
+      const el = els[i], d = el.data || {};
+      if (only && el.type !== only) continue;
+      if (el.type === "stroke") {
+        if (d.color === "#ffffff") continue;        // eraser strokes
+        const pts = d.points || [], r = tol + (d.size || 4) / 2;
+        if (pts.length === 1) { if (Math.hypot(x - pts[0][0], y - pts[0][1]) <= r) return el; }
+        else if (pts.some((p, j) => j && segDist(x, y, pts[j - 1][0], pts[j - 1][1], p[0], p[1]) <= r)) return el;
+      } else if (el.type === "shape" && d.kind === "line") {
+        if (segDist(x, y, d.x1, d.y1, d.x2, d.y2) <= tol + (d.size || 4) / 2) return el;
+      } else if (el.type === "shape" || el.type === "text") {
+        const b = boundsOf(el);
+        if (b && x >= b[0] - tol && x <= b[2] + tol && y >= b[1] - tol && y <= b[3] + tol) return el;
+      }
+    }
+    return null;
+  };
 
   const sendLive = (reset = false) => {
     const m = mineRef.current;
@@ -407,6 +544,7 @@ export default function Board() {
 
   const cancelDrawing = () => {
     tapRef.current = null;
+    dragRef.current = null;
     if (!mineRef.current) return;
     mineRef.current = null;
     emit("stroke:live", { end: true });
@@ -432,6 +570,18 @@ export default function Board() {
     if (!canEdit || e.target.closest(".note, .text-input")) return;
     if (e.pointerType === "mouse" && e.button !== 0) return;
     const [x, y] = pt(e);
+
+    // Select tool: pick an item and drag it
+    if (tool === "select") {
+      const hit = hitTest(x, y);
+      setSelId(hit ? hit._id : null);
+      if (hit) {
+        e.currentTarget.setPointerCapture(e.pointerId);
+        dragRef.current = { id: hit._id, type: hit.type, sx: x, sy: y, orig: hit.data, moved: false };
+      }
+      return;
+    }
+
     if (tool === "text" || tool === "note") { tapRef.current = e.pointerId; return; }   // placed on pointer up
     e.currentTarget.setPointerCapture(e.pointerId);
     if (tool === "pen" || tool === "eraser" || tool === "marker") {
@@ -439,6 +589,10 @@ export default function Board() {
       if (tool === "pen" && dash !== "solid") data.dash = dash;
       if (tool === "marker") { data.size = Math.max(14, size * 3); data.alpha = 0.35; }
       mineRef.current = { type: "stroke", data };
+    } else if (tool.startsWith("poly:")) {
+      const data = { points: [[x, y]], color, size };
+      if (dash !== "solid") data.dash = dash;
+      mineRef.current = { type: "stroke", data, poly: { name: tool.slice(5), x1: x, y1: y } };
     } else {
       // an arrow is stored as a line with arrow: true, so the server only sees known kinds
       const data = { kind: tool === "arrow" ? "line" : tool, x1: x, y1: y, x2: x, y2: y, color, size };
@@ -448,7 +602,7 @@ export default function Board() {
       mineRef.current = { type: "shape", data };
     }
     sentPoints.current = 0;
-    sendLive(true);
+    if (!mineRef.current.poly) sendLive(true);
     draw();
   };
 
@@ -481,8 +635,29 @@ export default function Board() {
       lastCursor.current = now;
       emit("cursor:move", { x: p[0], y: p[1] });
     }
+
+    // moving a selected item
+    const dr = dragRef.current;
+    if (dr) {
+      const dx = p[0] - dr.sx, dy = p[1] - dr.sy;
+      if (!dr.moved && Math.hypot(dx, dy) < detail(3)) return;
+      dr.moved = true;
+      const data = moveData(dr.type, dr.orig, dx, dy);
+      setEls((prev) => prev.map((x) => (x._id === dr.id ? { ...x, data } : x)));
+      if (now - (lastNote.current[dr.id] || 0) > 60) {
+        lastNote.current[dr.id] = now;
+        emit("element:update", { id: dr.id, data });
+      }
+      return;
+    }
+
     const m = mineRef.current;
     if (!m) return;
+    if (m.poly) {
+      m.data.points = buildPoly(m.poly.name, m.poly.x1, m.poly.y1, p[0], p[1]);
+      draw();
+      return;
+    }
     if (m.type === "stroke") {
       const last = m.data.points[m.data.points.length - 1];
       if (Math.hypot(p[0] - last[0], p[1] - last[1]) < detail(1.5)) return;
@@ -495,8 +670,20 @@ export default function Board() {
   const commitText = async () => {
     const t = textRef.current;
     setTextBox(null);
-    if (!t || !t.value.trim()) return;
-    const el = await addEl("text", { x: t.x, y: t.y, text: t.value.trim(), color, fontSize: Math.max(16, size * 5) });
+    if (!t) return;
+    const val = t.value.trim();
+    if (t.id) {                                   // editing a text that already exists
+      const el = elementsRef.current.find((x) => x._id === t.id);
+      if (!el) return;
+      if (!val) { deleteEl(t.id); record({ kind: "remove", id: t.id, type: el.type, data: el.data }); return; }
+      if (val === el.data.text) return;
+      const after = { ...el.data, text: val };
+      updateEl(t.id, after);
+      record({ kind: "update", id: t.id, before: el.data, after });
+      return;
+    }
+    if (!val) return;
+    const el = await addEl("text", { x: t.x, y: t.y, text: val, color, fontSize: Math.max(16, size * 5) });
     if (el) record({ kind: "add", id: el._id, type: "text", data: el.data });
   };
 
@@ -507,19 +694,35 @@ export default function Board() {
       return;
     }
     if (panRef.current?.id === e.pointerId) { panRef.current = null; return; }
+    if (dragRef.current) {
+      const d = dragRef.current;
+      dragRef.current = null;
+      const el = elementsRef.current.find((x) => x._id === d.id);
+      if (el && d.moved) {
+        updateEl(d.id, el.data);
+        record({ kind: "update", id: d.id, before: d.orig, after: el.data });
+      }
+      return;
+    }
     if (tapRef.current === e.pointerId) {
       tapRef.current = null;
       if (!canEdit || e.type !== "pointerup") return;
       const [x, y] = pt(e);
-      if (tool === "text") setTextBox({ x, y, value: "" });
-      else if (tool === "note") createNote(x, y);
+      if (tool === "text") {
+        const hit = hitTest(x, y, "text");        // click an old text to keep writing on it
+        if (hit) setTextBox({ x: hit.data.x, y: hit.data.y, value: hit.data.text, id: hit._id, color: hit.data.color, fs: hit.data.fontSize });
+        else setTextBox({ x, y, value: "" });
+      } else if (tool === "note") createNote(x, y);
       return;
     }
     const m = mineRef.current;
     if (!m) return;
     mineRef.current = null;
     const d = m.data;
-    if (m.type === "shape" && Math.hypot(d.x2 - d.x1, d.y2 - d.y1) < detail(3)) {
+    const tooSmall = m.poly
+      ? d.points.length < 4
+      : m.type === "shape" && Math.hypot(d.x2 - d.x1, d.y2 - d.y1) < detail(3);
+    if (tooSmall) {
       emit("stroke:live", { end: true });
       draw();
       return;
@@ -606,6 +809,8 @@ export default function Board() {
 
   const notes = elements.filter((e) => e.type === "note");
   const peopleLabel = presence.length === 1 ? "1 person" : `${presence.length} people`;
+  const selEl = tool === "select" && selId ? elements.find((x) => x._id === selId) : null;
+  const selBox = selEl ? boundsOf(selEl) : null;
 
   if (status === "error" && !room)
     return (
@@ -658,8 +863,10 @@ export default function Board() {
         zoom={cam.zoom} onZoomIn={() => zoomAt(1.25)} onZoomOut={() => zoomAt(0.8)} onZoomReset={resetView}
         onFitContent={fitContent} />
 
+      
       {/* the canvas fills the window; .stage is the W x H area that notes, text and cursors are placed in */}
       <div ref={wrapRef} className={`stage-wrap tool-${canEdit ? tool : "none"}${spaceDown ? " panning" : ""}`}
+        style={canEdit && tool === "select" ? { cursor: "default" } : canEdit && tool.startsWith("poly:") ? { cursor: "crosshair" } : undefined}
         onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
         onPointerEnter={() => { overRef.current = true; }} onPointerLeave={() => { overRef.current = false; }}>
         <canvas ref={canvasRef} className="board-canvas" role="img" aria-label="Shared whiteboard canvas" />
@@ -670,11 +877,20 @@ export default function Board() {
               <Note key={n._id} el={n} canEdit={canEdit} autoFocus={focusNote === n._id}
                 onLive={noteLive} onCommit={noteCommit} onDelete={noteDelete} />
             ))}
+            {selBox && (
+              <div style={{
+                position: "absolute", pointerEvents: "none", boxSizing: "border-box",
+                left: `${((selBox[0] - 6) / W) * 100}%`, top: `${((selBox[1] - 6) / H) * 100}%`,
+                width: `${((selBox[2] - selBox[0] + 12) / W) * 100}%`, height: `${((selBox[3] - selBox[1] + 12) / H) * 100}%`,
+                border: "2px dashed #6366f1", borderRadius: 4,
+              }} />
+            )}
             {textBox && (
               <input className="text-input" autoFocus aria-label="New text"
                 style={{
                   left: `${(textBox.x / W) * 100}%`, top: `${(textBox.y / H) * 100}%`,
-                  color, fontSize: `${(Math.max(16, size * 5) / W) * 100}cqw`,
+                  color: textBox.color || color,
+                  fontSize: `${((textBox.fs || Math.max(16, size * 5)) / W) * 100}cqw`,
                 }}
                 value={textBox.value}
                 onChange={(e) => setTextBox({ ...textRef.current, value: e.target.value })}
