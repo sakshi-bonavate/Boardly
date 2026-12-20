@@ -129,8 +129,9 @@ html[data-theme="dark"] .board-page .stage .text-input { filter: none; }
 .board-page .rb-root .rb-palette .rb-rainbow { width: 24px; height: 24px; margin-left: 2px; }
 .board-page .rb-root .rb-palette .rb-rainbow::after { width: 8px; height: 8px; }
 
-/* bottom positions: undo/redo bottom-left */
+/* bottom positions: undo/redo bottom-left, export above the chat button */
 .board-page .rb-root .rb-left { left: 16px; right: auto; bottom: 16px; transform: none; }
+.board-page .rb-root .rb-right { right: 16px; left: auto; bottom: 80px; transform: none; }
 .board-page .rb-toast { bottom: 76px; }
 
 /* chat button */
@@ -184,5 +185,6 @@ html[data-theme="dark"] .board-page .stage .text-input { filter: none; }
   .board-page .rb-root .rb-corner .rb-btn { width: 34px; height: 34px; }
   .board-page .rb-root .rb-palette { bottom: 70px; border-radius: 18px; padding: 0 10px; }
   .board-page .rb-root .rb-left { left: 12px; bottom: 12px; }
+  .board-page .rb-root .rb-right { right: 12px; bottom: 72px; }
   .board-page .chat-fab { width: 48px; height: 48px; right: 12px; bottom: 12px; }
 }

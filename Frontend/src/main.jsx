@@ -20,7 +20,9 @@ function RequireAuth({ children }) {
   }
 
   if (!token) {
-    return <Navigate to="/register" state={{ from: location.pathname }} replace />;
+    const target = `${location.pathname}${location.search || ""}`;
+    try { sessionStorage.setItem("boardly_redirect_after_auth", target); } catch { /* ignore */ }
+    return <Navigate to="/register" state={{ from: target }} replace />;
   }
 
   return children;

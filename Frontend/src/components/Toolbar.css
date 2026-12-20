@@ -129,6 +129,7 @@ html[data-theme="dark"] .rb-root .rb-dot { filter: invert(93%) hue-rotate(180deg
   background: var(--rb-card); border: 1px solid var(--rb-line); border-radius: 14px; box-shadow: var(--rb-shadow-1);
 }
 .rb-root .rb-left { left: 50%; transform: translateX(-50%); }
+.rb-root .rb-right { right: 16px; }
 
 
 .rb-menuwrap { position: relative; }

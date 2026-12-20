@@ -86,8 +86,12 @@ export default function AuthPage({ mode }) {
   const { token, login, register } = useAuth();
   const nav = useNavigate();
   const loc = useLocation();
-  const from = loc.state?.from || "/";
+  const rawFrom = loc.state?.from || (() => {
+    try { return sessionStorage.getItem("boardly_redirect_after_auth"); } catch { return null; }
+  })() || "/";
+  const from = typeof rawFrom === "string" && rawFrom.startsWith("/") ? rawFrom : "/";
   const [f, setF] = useState({ name: "", email: "", password: "" });
+  const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const last = useRef(0);
 
@@ -114,6 +118,7 @@ export default function AuthPage({ mode }) {
 
   const submit = async (e) => {
     e.preventDefault();
+    setErr("");
     setBusy(true);
     try {
      if (isRegister) {
@@ -122,9 +127,12 @@ export default function AuthPage({ mode }) {
         nav("/login", { state: { from, registered: true } });
       } else {
         await login(f.email, f.password);
+        try { sessionStorage.removeItem("boardly_redirect_after_auth"); } catch { /* ignore */ }
         nav(from, { replace: true });
       }
-    } catch { /* auth errors are not displayed here */ }
+    } catch (e2) {
+      setErr(e2.message || "Authentication failed");
+    }
     setBusy(false);
   };
 
@@ -156,6 +164,7 @@ export default function AuthPage({ mode }) {
             autoComplete={isRegister ? "new-password" : "current-password"} />
         </label>
 
+        {err && <div className="error" role="alert">{err}</div>}
         {!isRegister && loc.state?.registered && (
           <div className="bl-ok">Account created! Please log in.</div>
         )}

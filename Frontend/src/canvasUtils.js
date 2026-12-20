@@ -192,7 +192,69 @@ export function renderAll(ctx, elements, previews, view = { s: 1, x: 0, y: 0 }, 
   lc.globalCompositeOperation = "source-over";
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.drawImage(inkLayer, 0, 0);
-  ctx.setTransform(view.s, 0, 0, view.s, view.x, view.y);
+  ctx.setTransform(view.s, 0, 0, view.s, view.x, view.y);   // exportPng relies on this
+}
+
+// The W x H area, stretched to include anything drawn outside it
+function boundsOf(ctx, elements) {
+  let x1 = 0, y1 = 0, x2 = W, y2 = H;
+  const add = (x, y, pad = 0) => {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    x1 = Math.min(x1, x - pad); y1 = Math.min(y1, y - pad);
+    x2 = Math.max(x2, x + pad); y2 = Math.max(y2, y + pad);
+  };
+  for (const { type, data: d } of elements) {
+    if (!d) continue;
+    const pad = (d.size || 2) * 2 + 14;
+    if (type === "stroke") for (const p of d.points || []) add(p[0], p[1], pad);
+    else if (type === "shape") { add(d.x1, d.y1, pad); add(d.x2, d.y2, pad); }
+    else if (type === "text") {
+      ctx.font = `${d.fontSize || 24}px ${NOTE_FONT}`;
+      add(d.x, d.y);
+      add(d.x + ctx.measureText(d.text).width, d.y + (d.fontSize || 24) * 1.3);
+    } else if (type === "note") { add(d.x, d.y); add(d.x + NOTE_W, d.y + NOTE_H); }
+  }
+  return { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
+}
+
+function wrapText(ctx, text, maxW) {
+  const lines = [];
+  for (const para of String(text || "").split("\n")) {
+    let line = "";
+    for (const word of para.split(" ")) {
+      const test = line ? line + " " + word : word;
+      if (ctx.measureText(test).width > maxW && line) { lines.push(line); line = word; }
+      else line = test;
+    }
+    lines.push(line);
+  }
+  return lines;
+}
+
+// FR-11: export the board (canvas + sticky notes) as a PNG
+export function exportPng(elements, name, theme = "light") {
+  const c = document.createElement("canvas");
+  const ctx = c.getContext("2d");
+  const b = boundsOf(ctx, elements);
+  const s = Math.min(1, 8000 / Math.max(b.w, b.h));   // stay within browser canvas limits
+  c.width = Math.ceil(b.w * s); c.height = Math.ceil(b.h * s);
+  renderAll(ctx, elements, [], { s, x: -b.x * s, y: -b.y * s }, theme);
+  for (const n of elements.filter((e) => e.type === "note")) {
+    const { x, y, color, text } = n.data;
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, NOTE_W, NOTE_H);
+    ctx.fillStyle = "#222";
+    ctx.font = `20px ${NOTE_FONT}`;
+    ctx.textBaseline = "top";
+    wrapText(ctx, text, NOTE_W - 24).slice(0, 5).forEach((l, i) => ctx.fillText(l, x + 12, y + 40 + i * 24));
+  }
+  c.toBlob((blob) => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `${(name || "board").replace(/[^\w-]+/g, "_")}.png`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
 }
 
 function elementDimensions(el) {

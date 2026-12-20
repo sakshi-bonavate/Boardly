@@ -2,8 +2,67 @@
 const crypto = require("crypto");
 const mongoose = require("mongoose");
 const Room = require("../models/Room");
+const User = require("../models/User");
 const BoardElement = require("../models/BoardElement");
 const Board = require("../models/Board");
+const Invitation = require("../models/Invitation");
+
+const hashToken = (raw) =>
+  crypto.createHash("sha256").update(String(raw)).digest("hex");
+
+const resolveExpiry = ({ expiresIn, customExpiresAt, customMinutes } = {}) => {
+  const now = Date.now();
+  const maxFuture = now + 365 * 24 * 60 * 60 * 1000;
+  if (expiresIn === "1h") return new Date(now + 60 * 60 * 1000);
+  if (expiresIn === "24h") return new Date(now + 24 * 60 * 60 * 1000);
+  if (expiresIn === "7d") return new Date(now + 7 * 24 * 60 * 60 * 1000);
+  if (expiresIn === "custom") {
+    if (customExpiresAt) {
+      const dt = new Date(customExpiresAt);
+      if (!Number.isNaN(dt.getTime()) && dt.getTime() > now && dt.getTime() <= maxFuture) {
+        return dt;
+      }
+      return null;
+    }
+    const mins = Number(customMinutes);
+    if (Number.isFinite(mins) && mins >= 1 && mins <= 365 * 24 * 60) {
+      return new Date(now + mins * 60 * 1000);
+    }
+    return null;
+  }
+  return null;
+};
+
+const resolveMaxUses = (maxUses) => {
+  if (maxUses === null || maxUses === undefined || maxUses === "" || maxUses === "unlimited") {
+    return null;
+  }
+  const n = Number(maxUses);
+  if (!Number.isInteger(n) || n < 1 || n > 100000) return NaN;
+  return n;
+};
+
+const invitationStatus = (inv) => {
+  if (inv.revokedAt) return "revoked";
+  if (inv.expiresAt <= new Date()) return "expired";
+  if (inv.maxUses !== null && inv.usedCount >= inv.maxUses) return "exhausted";
+  return "active";
+};
+
+const formatInvitation = (inv) => ({
+  _id: inv._id,
+  room: inv.room,
+  role: inv.role,
+  expiresAt: inv.expiresAt,
+  maxUses: inv.maxUses,
+  usedCount: inv.usedCount,
+  allowedEmail: inv.allowedEmail,
+  requireApproval: Boolean(inv.requireApproval),
+  revokedAt: inv.revokedAt,
+  createdAt: inv.createdAt,
+  uses: Array.isArray(inv.uses) ? inv.uses : [],
+  status: invitationStatus(inv),
+});
 
 exports.createRoom = async (req, res) => {
   const { name, inviteRole = "editor" } = req.body;
@@ -50,38 +109,275 @@ exports.myRooms = async (req, res) => {
   res.json(rooms.filter((r) => savedRoomIds.has(String(r._id))));
 };
 
-exports.joinRoom = async (req, res) => {
-  const code = req.body.code?.trim()?.toLowerCase();
+exports.createInvitation = async (req, res) => {
+  const { role = "editor", expiresIn = "24h", customExpiresAt, customMinutes, maxUses = null, allowedEmail, requireApproval = false } = req.body || {};
 
-  if (!code) {
-    return res.status(400).json({ message: "Room code required" });
+  if (!["editor", "viewer"].includes(role)) {
+    return res.status(400).json({ message: "Role must be editor or viewer" });
   }
 
-  const room = await Room.findOne({ code });
+  const expiresAt = resolveExpiry({ expiresIn, customExpiresAt, customMinutes });
+  if (!expiresAt) {
+    return res.status(400).json({ message: "Valid future expiration required" });
+  }
 
+  const parsedMaxUses = resolveMaxUses(maxUses);
+  if (Number.isNaN(parsedMaxUses)) {
+    return res.status(400).json({ message: "Max uses must be a positive integer or unlimited" });
+  }
+
+  let normalizedEmail = null;
+  if (typeof allowedEmail === "string" && allowedEmail.trim()) {
+    normalizedEmail = allowedEmail.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      return res.status(400).json({ message: "Invalid allowed email format" });
+    }
+  }
+
+  const rawToken = crypto.randomBytes(32).toString("base64url");
+  const tokenHash = hashToken(rawToken);
+
+  const invitation = await Invitation.create({
+    room: req.room._id,
+    createdBy: req.user._id,
+    tokenHash,
+    role,
+    expiresAt,
+    maxUses: parsedMaxUses,
+    allowedEmail: normalizedEmail,
+    requireApproval: Boolean(requireApproval),
+  });
+
+  res.status(201).json({
+    invitation: formatInvitation(invitation),
+    token: rawToken,
+    invitePath: `/join/${rawToken}`,
+  });
+};
+
+exports.listInvitations = async (req, res) => {
+  const list = await Invitation.find({ room: req.room._id })
+    .sort("-createdAt")
+    .limit(50);
+
+  res.json(list.map(formatInvitation));
+};
+
+exports.revokeInvitation = async (req, res) => {
+  const { inviteId } = req.params;
+  if (!mongoose.isValidObjectId(inviteId)) {
+    return res.status(400).json({ message: "Bad invitation id" });
+  }
+
+  const invitation = await Invitation.findOne({
+    _id: inviteId,
+    room: req.room._id,
+  });
+
+  if (!invitation) {
+    return res.status(404).json({ message: "Invitation not found" });
+  }
+
+  if (!invitation.revokedAt) {
+    invitation.revokedAt = new Date();
+    invitation.revokedBy = req.user._id;
+    await invitation.save();
+  }
+
+  res.json({ invitation: formatInvitation(invitation) });
+};
+
+exports.joinRoom = async (req, res) => {
+  const raw = typeof req.body?.token === "string" ? req.body.token : req.body?.code;
+  const token = typeof raw === "string" ? raw.trim() : "";
+
+  if (!token || token.length < 16) {
+    return res.status(400).json({ message: "Valid invitation token required" });
+  }
+
+  const tokenHash = hashToken(token);
+  const invitation = await Invitation.findOne({ tokenHash });
+
+  if (!invitation) {
+    return res.status(404).json({ message: "Invalid invitation link." });
+  }
+
+  if (invitation.revokedAt) {
+    return res.status(410).json({ message: "This invitation has been revoked." });
+  }
+
+  if (invitation.expiresAt <= new Date()) {
+    return res.status(410).json({ message: "This invitation has expired." });
+  }
+
+  if (invitation.blockedUsers?.some((id) => id.equals(req.user._id))) {
+    return res.status(410).json({
+      message: "This invitation link has expired for your account.",
+    });
+  }
+
+  if (
+    invitation.allowedEmail &&
+    invitation.allowedEmail !== String(req.user.email || "").toLowerCase()
+  ) {
+    return res.status(403).json({
+      message: "This invitation is restricted to a different email address.",
+    });
+  }
+
+  const room = await Room.findById(invitation.room);
   if (!room) {
-    return res.status(404).json({ message: "Invalid code" });
+    return res.status(404).json({ message: "Board no longer exists." });
   }
 
   const already =
     room.owner.equals(req.user._id) ||
     room.members.some((m) => m.user.equals(req.user._id));
 
-  if (!already) {
-    room.members.push({
-      user: req.user._id,
-      role: room.inviteRole,
-    });
+  if (already) {
+    return res.json(room);
+  }
 
-    await room.save();
+  if (room.blockedUsers?.some((b) => b.user.equals(req.user._id))) {
+    return res.status(403).json({
+      message: "You have been blocked from joining this board.",
+    });
+  }
+
+  if (invitation.maxUses !== null && invitation.usedCount >= invitation.maxUses) {
+    return res.status(410).json({
+      message: "This invitation has reached its maximum usage limit.",
+    });
+  }
+
+  if (invitation.requireApproval) {
+    await Room.updateOne(
+      {
+        _id: room._id,
+        owner: { $ne: req.user._id },
+        "members.user": { $ne: req.user._id },
+        "blockedUsers.user": { $ne: req.user._id },
+        "joinRequests.user": { $ne: req.user._id },
+      },
+      {
+        $push: {
+          joinRequests: {
+            user: req.user._id,
+            name: req.user.name,
+            email: req.user.email,
+            invitation: invitation._id,
+            role: invitation.role,
+            requestedAt: new Date(),
+          },
+        },
+      }
+    );
 
     const io = req.app.get("io");
     if (io) {
+      io.in(String(room._id)).emit("room:join_request", {
+        userId: String(req.user._id),
+        name: req.user.name,
+        email: req.user.email,
+        role: invitation.role,
+      });
       io.in(String(room._id)).emit("room:members");
     }
+
+    return res.status(202).json({
+      pending: true,
+      roomId: room._id,
+      roomName: room.name,
+      message: "Waiting for board owner approval.",
+    });
   }
 
-  res.json(room);
+  const useId = new mongoose.Types.ObjectId();
+  const claimed = await Invitation.findOneAndUpdate(
+    {
+      _id: invitation._id,
+      revokedAt: null,
+      expiresAt: { $gt: new Date() },
+      blockedUsers: { $ne: req.user._id },
+      $or: [
+        { maxUses: null },
+        { $expr: { $lt: ["$usedCount", "$maxUses"] } },
+      ],
+    },
+    {
+      $inc: { usedCount: 1 },
+      $push: {
+        uses: {
+          $each: [
+            {
+              _id: useId,
+              user: req.user._id,
+              name: req.user.name,
+              email: req.user.email,
+              usedAt: new Date(),
+            },
+          ],
+          $slice: -25,
+        },
+      },
+    },
+    { returnDocument: "after" }
+  );
+
+  if (!claimed) {
+    return res.status(410).json({
+      message: "This invitation is no longer valid or has reached its usage limit.",
+    });
+  }
+
+  const addResult = await Room.updateOne(
+    {
+      _id: room._id,
+      owner: { $ne: req.user._id },
+      "members.user": { $ne: req.user._id },
+      "blockedUsers.user": { $ne: req.user._id },
+    },
+    {
+      $push: {
+        members: {
+          user: req.user._id,
+          role: claimed.role,
+          invitedBy: claimed._id,
+        },
+      },
+    }
+  );
+
+  if (addResult.modifiedCount === 0) {
+    await Invitation.updateOne(
+      { _id: claimed._id, usedCount: { $gt: 0 } },
+      { $inc: { usedCount: -1 }, $pull: { uses: { _id: useId } } }
+    );
+    const currentRoom = await Room.findById(room._id);
+    return res.json(currentRoom);
+  }
+
+  const io = req.app.get("io");
+  if (io) {
+    io.in(String(room._id)).emit("room:members");
+    io.in(String(room._id)).emit("room:member_joined", {
+      name: req.user.name,
+      email: req.user.email,
+      role: claimed.role,
+    });
+  }
+
+  const updatedRoom = await Room.findById(room._id);
+  res.json(updatedRoom);
+};
+
+const expireInvitationForUser = async (roomId, userId, explicitInviteId = null) => {
+  const orFilters = [{ "uses.user": userId }];
+  if (explicitInviteId) orFilters.push({ _id: explicitInviteId });
+  await Invitation.updateMany(
+    { room: roomId, $or: orFilters },
+    { $addToSet: { blockedUsers: userId } }
+  );
 };
 
 // Apply a change to the live sockets of one user in this room
@@ -103,15 +399,178 @@ const forUserSockets = async (req, userId, fn) => {
 };
 
 exports.getRoom = async (req, res) => {
+  const selectFields = req.role === "owner" ? "name email" : "name";
   const room = await req.room.populate([
-    { path: "members.user", select: "name" },
-    { path: "owner", select: "name" },
+    { path: "members.user", select: selectFields },
+    { path: "owner", select: selectFields },
   ]);
 
+  const out = room.toObject();
+  if (req.role !== "owner") {
+    delete out.blockedUsers;
+    delete out.joinRequests;
+  }
+
   res.json({
-    room,
+    room: out,
     role: req.role,
   });
+};
+
+exports.getJoinStatus = async (req, res) => {
+  const { id } = req.params;
+  if (!mongoose.isValidObjectId(id)) {
+    return res.status(400).json({ message: "Bad room id" });
+  }
+  const room = await Room.findById(id).select("owner members blockedUsers joinRequests");
+  if (!room) {
+    return res.status(404).json({ message: "Board no longer exists." });
+  }
+  if (room.owner.equals(req.user._id) || room.members.some((m) => m.user.equals(req.user._id))) {
+    return res.json({ status: "approved", roomId: room._id });
+  }
+  if (room.blockedUsers?.some((b) => b.user.equals(req.user._id))) {
+    return res.json({
+      status: "blocked",
+      message: "Your request was denied and you were blocked from this board.",
+    });
+  }
+  if (room.joinRequests?.some((q) => q.user.equals(req.user._id))) {
+    return res.json({ status: "pending" });
+  }
+  return res.json({
+    status: "denied",
+    message: "Your join request was declined by the board owner.",
+  });
+};
+
+exports.approveJoinRequest = async (req, res) => {
+  const { userId } = req.params;
+  if (!mongoose.isValidObjectId(userId)) {
+    return res.status(400).json({ message: "Bad user id" });
+  }
+
+  const reqEntry = req.room.joinRequests?.find((q) => q.user.equals(userId));
+  if (!reqEntry) {
+    return res.status(404).json({ message: "Pending join request not found" });
+  }
+
+  if (req.room.members.some((m) => m.user.equals(reqEntry.user))) {
+    await Room.updateOne({ _id: req.room._id }, { $pull: { joinRequests: { user: reqEntry.user } } });
+    return res.json({ ok: true });
+  }
+
+  const useId = new mongoose.Types.ObjectId();
+  const claimed = await Invitation.findOneAndUpdate(
+    {
+      _id: reqEntry.invitation,
+      room: req.room._id,
+      revokedAt: null,
+      expiresAt: { $gt: new Date() },
+      blockedUsers: { $ne: reqEntry.user },
+      $or: [
+        { maxUses: null },
+        { $expr: { $lt: ["$usedCount", "$maxUses"] } },
+      ],
+    },
+    {
+      $inc: { usedCount: 1 },
+      $push: {
+        uses: {
+          $each: [
+            {
+              _id: useId,
+              user: reqEntry.user,
+              name: reqEntry.name,
+              email: reqEntry.email,
+              usedAt: new Date(),
+            },
+          ],
+          $slice: -25,
+        },
+      },
+    },
+    { returnDocument: "after" }
+  );
+
+  if (!claimed) {
+    await Room.updateOne(
+      { _id: req.room._id },
+      { $pull: { joinRequests: { user: reqEntry.user } } }
+    );
+    return res.status(410).json({
+      message: "Invitation expired, revoked, or reached its usage limit.",
+    });
+  }
+
+  await Room.updateOne(
+    { _id: req.room._id },
+    {
+      $pull: { joinRequests: { user: reqEntry.user } },
+      $push: {
+        members: {
+          user: reqEntry.user,
+          role: claimed.role,
+          invitedBy: claimed._id,
+        },
+      },
+    }
+  );
+
+  const io = req.app.get("io");
+  if (io) {
+    io.in(String(req.room._id)).emit("room:members");
+  }
+
+  res.json({ ok: true });
+};
+
+exports.rejectJoinRequest = async (req, res) => {
+  const { userId } = req.params;
+  if (!mongoose.isValidObjectId(userId)) {
+    return res.status(400).json({ message: "Bad user id" });
+  }
+
+  const reqEntry = req.room.joinRequests?.find((q) => q.user.equals(userId));
+  if (!reqEntry) {
+    return res.status(404).json({ message: "Pending join request not found" });
+  }
+
+  if (req.room.members.some((m) => m.user.equals(reqEntry.user))) {
+    await Room.updateOne({ _id: req.room._id }, { $pull: { joinRequests: { user: reqEntry.user } } });
+    return res.json({ ok: true });
+  }
+
+  const shouldBlock = req.body?.block !== false;
+  req.room.joinRequests = req.room.joinRequests.filter((q) => !q.user.equals(userId));
+  if (shouldBlock && !req.room.blockedUsers?.some((b) => b.user.equals(userId))) {
+    req.room.blockedUsers.push({
+      user: reqEntry.user,
+      name: reqEntry.name,
+      email: reqEntry.email,
+      blockedAt: new Date(),
+    });
+  }
+  await req.room.save();
+  if (shouldBlock) {
+    await expireInvitationForUser(req.room._id, userId, reqEntry.invitation);
+  }
+
+  res.json({ ok: true });
+};
+
+exports.unblockUser = async (req, res) => {
+  const { userId } = req.params;
+  if (!mongoose.isValidObjectId(userId)) {
+    return res.status(400).json({ message: "Bad user id" });
+  }
+
+  req.room.blockedUsers = (req.room.blockedUsers || []).filter(
+    (b) => !b.user.equals(userId)
+  );
+  await req.room.save();
+
+  res.json({ ok: true });
 };
 
 exports.setRole = async (req, res) => {
@@ -165,11 +624,11 @@ exports.removeMember = async (req, res) => {
     });
   }
 
-  const exists = req.room.members.some(
+  const memberEntry = req.room.members.find(
     (m) => m.user.equals(userId)
   );
 
-  if (!exists) {
+  if (!memberEntry) {
     return res.status(404).json({ message: "Member not found" });
   }
 
@@ -177,7 +636,21 @@ exports.removeMember = async (req, res) => {
     (m) => !m.user.equals(userId)
   );
 
+  const shouldBlock = req.query.block !== "false";
+  if (shouldBlock && !req.room.blockedUsers?.some((b) => b.user.equals(userId))) {
+    const targetUser = await User.findById(userId).select("name email").lean();
+    req.room.blockedUsers.push({
+      user: userId,
+      name: targetUser?.name || "Blocked user",
+      email: targetUser?.email || "",
+      blockedAt: new Date(),
+    });
+  }
+
   await req.room.save();
+  if (shouldBlock) {
+    await expireInvitationForUser(req.room._id, userId, memberEntry.invitedBy);
+  }
 
   await forUserSockets(req, userId, (io, socket) => {
     io.to(socket.id).emit("kicked");
@@ -432,9 +905,10 @@ exports.deleteElement = async (req, res) => {
 exports.deleteRoom = async (req, res) => {
   const roomId = req.room._id;
 
-  // Delete all saved board elements, board document, and chat messages belonging to this room
+  // Delete all saved board elements, board document, invitations, and chat messages belonging to this room
   await BoardElement.deleteMany({ room: roomId });
   await Board.deleteOne({ roomId });
+  await Invitation.deleteMany({ room: roomId });
   if (mongoose.models.ChatMessage) {
     await mongoose.models.ChatMessage.deleteMany({ room: String(roomId) });
   }

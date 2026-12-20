@@ -17,10 +17,16 @@ const ACCENTS = [
 const ICONS = [Pencil, Brush, Shapes, Easel, Marker, Sketchbook, Compass, Bezier];
 
 const INK = "#334155";
-const note = (x, y, text, c = 0) => ({ type: "note", data: {
-  x: Math.round(x * W), y: Math.round(y * H), text, color: NOTE_COLORS[c % NOTE_COLORS.length] } });
-const shape = (kind, x1, y1, x2, y2, arrow) => ({ type: "shape", data: {
-  kind, x1: x1 * W, y1: y1 * H, x2: x2 * W, y2: y2 * H, color: INK, size: 3, ...(arrow && { arrow: true }) } });
+const note = (x, y, text, c = 0) => ({
+  type: "note", data: {
+    x: Math.round(x * W), y: Math.round(y * H), text, color: NOTE_COLORS[c % NOTE_COLORS.length]
+  }
+});
+const shape = (kind, x1, y1, x2, y2, arrow) => ({
+  type: "shape", data: {
+    kind, x1: x1 * W, y1: y1 * H, x2: x2 * W, y2: y2 * H, color: INK, size: 3, ...(arrow && { arrow: true })
+  }
+});
 const label = (x, y, text) => ({ type: "text", data: { x: x * W, y: y * H, text, color: INK, fontSize: 28 } });
 const columns = (titles) => titles.flatMap((t, i) => [
   shape("rect", 0.04 + i * 0.32, 0.12, 0.32 + i * 0.32, 0.92),
@@ -30,16 +36,20 @@ const columns = (titles) => titles.flatMap((t, i) => [
 
 const TEMPLATES = [
   { name: "Daily Planner", items: columns(["Priorities", "Schedule", "Notes"]) },
-  { name: "Brainstorm", items: [
-    shape("ellipse", 0.38, 0.4, 0.62, 0.6), label(0.45, 0.47, "Topic"),
-    note(0.08, 0.1, "Idea 1", 0), note(0.72, 0.1, "Idea 2", 1),
-    note(0.08, 0.68, "Idea 3", 2), note(0.72, 0.68, "Idea 4", 3) ] },
-  { name: "Flowchart", items: [
-    shape("rect", 0.06, 0.42, 0.24, 0.58), label(0.11, 0.47, "Start"),
-    shape("line", 0.24, 0.5, 0.4, 0.5, true),
-    shape("rect", 0.4, 0.42, 0.6, 0.58), label(0.44, 0.47, "Process"),
-    shape("line", 0.6, 0.5, 0.76, 0.5, true),
-    shape("ellipse", 0.76, 0.42, 0.94, 0.58), label(0.82, 0.47, "Done") ] },
+  {
+    name: "Brainstorm", items: [
+      shape("ellipse", 0.38, 0.4, 0.62, 0.6), label(0.45, 0.47, "Topic"),
+      note(0.08, 0.1, "Idea 1", 0), note(0.72, 0.1, "Idea 2", 1),
+      note(0.08, 0.68, "Idea 3", 2), note(0.72, 0.68, "Idea 4", 3)]
+  },
+  {
+    name: "Flowchart", items: [
+      shape("rect", 0.06, 0.42, 0.24, 0.58), label(0.11, 0.47, "Start"),
+      shape("line", 0.24, 0.5, 0.4, 0.5, true),
+      shape("rect", 0.4, 0.42, 0.6, 0.58), label(0.44, 0.47, "Process"),
+      shape("line", 0.6, 0.5, 0.76, 0.5, true),
+      shape("ellipse", 0.76, 0.42, 0.94, 0.58), label(0.82, 0.47, "Done")]
+  },
   { name: "Kanban", items: columns(["To Do", "In Progress", "Done"]) },
 ];
 
@@ -117,15 +127,26 @@ export default function Dashboard() {
     }
   };
 
+  const extractToken = (value) => {
+    const trimmed = value.trim();
+    const match = trimmed.match(/\/join\/([^/?#\s]+)/i);
+    return match ? match[1] : trimmed;
+  };
+
   const join = async (e) => {
     e.preventDefault();
     setErr("");
     try {
+      const token = extractToken(code);
       const r = await api("/api/rooms/join", {
         method: "POST",
-        body: { code: code.trim() }
+        body: { token }
       });
-      nav(`/board/${r._id}`);
+      if (r?.pending && r.roomId) {
+        nav(`/join/${encodeURIComponent(token)}`);
+      } else {
+        nav(`/board/${r._id}`);
+      }
     } catch (e2) {
       setErr(e2.message);
     }
@@ -182,8 +203,8 @@ export default function Dashboard() {
           <div className="bd-head bd-head-create">
             <h3>Create New Board</h3>
             <div className="bd-grow" />
-            <button type="button" className="bd-ghost" onClick={() => setModal("join")}>
-              Join with a code
+            <button type="button" className="bd-ghost" onClick={() => { setErr(""); setModal("join"); }}>
+              Join with invite link
             </button>
             <button type="button" className="bd-head-link" onClick={() => setShowTemplates((v) => !v)}>
               {showTemplates ? "Hide Templates" : "All Templates"} {showTemplates ? "▴" : "▾"}
@@ -191,7 +212,7 @@ export default function Dashboard() {
           </div>
 
           <div className="bd-create-row">
-            <button type="button" className="bd-new-tile" onClick={() => setModal("create")}>
+            <button type="button" className="bd-new-tile" onClick={() => { setErr(""); setModal("create"); }}>
               <span className="bd-new-box">+</span>
               <span className="bd-tile-label">New Board</span>
             </button>
@@ -202,10 +223,10 @@ export default function Dashboard() {
                   <svg viewBox={`0 0 ${W} ${H}`}>
                     {t.items.map(({ type, data: d }, i) =>
                       type === "note" ? <rect key={i} x={d.x} y={d.y} width={NOTE_W} height={NOTE_H} fill={d.color} />
-                      : type !== "shape" ? null
-                      : d.kind === "line" ? <line key={i} x1={d.x1} y1={d.y1} x2={d.x2} y2={d.y2} stroke={INK} strokeWidth="6" />
-                      : <rect key={i} x={d.x1} y={d.y1} width={d.x2 - d.x1} height={d.y2 - d.y1}
-                          rx={d.kind === "ellipse" ? 999 : 8} fill="none" stroke={INK} strokeWidth="6" />
+                        : type !== "shape" ? null
+                          : d.kind === "line" ? <line key={i} x1={d.x1} y1={d.y1} x2={d.x2} y2={d.y2} stroke={INK} strokeWidth="6" />
+                            : <rect key={i} x={d.x1} y={d.y1} width={d.x2 - d.x1} height={d.y2 - d.y1}
+                              rx={d.kind === "ellipse" ? 999 : 8} fill="none" stroke={INK} strokeWidth="6" />
                     )}
                   </svg>
                 </span>
@@ -341,11 +362,11 @@ export default function Dashboard() {
         <div className="bd-modal-bg" onClick={() => setModal(null)}>
           <div className="bd-modal-card" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
             <div className="bd-modal-tabs">
-              <button type="button" className={modal === "create" ? "on" : ""} onClick={() => setModal("create")}>
+              <button type="button" className={modal === "create" ? "on" : ""} onClick={() => { setErr(""); setModal("create"); }}>
                 <Pencil /> New board
               </button>
-              <button type="button" className={modal === "join" ? "on" : ""} onClick={() => setModal("join")}>
-                <Shapes /> Join with a code
+              <button type="button" className={modal === "join" ? "on" : ""} onClick={() => { setErr(""); setModal("join"); }}>
+                <Shapes /> Join with invite link
               </button>
               <button type="button" className="bd-modal-x" onClick={() => setModal(null)} aria-label="Close">×</button>
             </div>
@@ -379,15 +400,16 @@ export default function Dashboard() {
             ) : (
               <form onSubmit={join} className="bd-form">
                 <label>
-                  Room code
+                  Invitation token or link
                   <input
                     autoFocus
                     value={code}
                     onChange={(e) => setCode(e.target.value)}
                     required
-                    placeholder="e.g. a1b2c3d4"
+                    placeholder="Paste invitation link or token"
                   />
                 </label>
+                {err && <div className="bd-err" role="alert">{err}</div>}
                 <button className="bd-btn">Join board</button>
               </form>
             )}

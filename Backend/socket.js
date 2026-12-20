@@ -25,8 +25,10 @@ module.exports = (io) => {
   // Authenticate every socket with the same JWT used by REST
   io.use(async (socket, next) => {
     try {
-      const { id } = jwt.verify(socket.handshake.auth.token, process.env.JWT_SECRET);
-      const user = await User.findById(id).select("name");
+      const token = socket.handshake.auth?.token;
+      if (typeof token !== "string" || !token) throw new Error();
+      const { id } = jwt.verify(token, process.env.JWT_SECRET);
+      const user = await User.findById(id).select("name email");
       if (!user) throw new Error();
       socket.data.user = user;
       next();
@@ -63,10 +65,29 @@ module.exports = (io) => {
 
   io.on("connection", (socket) => {
     const canEdit = () =>
-      socket.data.roomId && ["owner", "editor"].includes(socket.data.role);
+      socket.data.roomId &&
+      socket.rooms.has(socket.data.roomId) &&
+      ["owner", "editor"].includes(socket.data.role);
+
+    const verifyMember = async (allowedRoles = null) => {
+      const rid = socket.data.roomId;
+      if (!rid || !socket.rooms.has(rid)) return null;
+      const room = await Room.findById(rid).select("owner members");
+      const role = room && getRole(room, socket.data.user._id);
+      if (!role) {
+        socket.leave(rid);
+        socket.data.roomId = null;
+        socket.data.role = null;
+        return null;
+      }
+      socket.data.role = role;
+      if (allowedRoles && !allowedRoles.includes(role)) return null;
+      return role;
+    };
 
     socket.on("room:join", async (roomId, ack) => {
       try {
+        if (!mongoose.isValidObjectId(roomId)) return ack?.({ error: "Invalid room" });
         const room = await Room.findById(roomId);
         const role = room && getRole(room, socket.data.user._id);
         if (!role) return ack?.({ error: "Forbidden" });
@@ -104,8 +125,9 @@ module.exports = (io) => {
     // Final element: saved to DB (NFR-04), acknowledged to sender, broadcast to the rest
     socket.on("element:add", async (payload, ack) => {
       try {
-        if (!canEdit() || !isObj(payload) || !TYPES.includes(payload.type) || !isObj(payload.data))
-          return ack?.(null);
+        if (!(await verifyMember(["owner", "editor"]))) return ack?.({ error: "Forbidden" });
+        if (!isObj(payload) || !TYPES.includes(payload.type) || !isObj(payload.data))
+          return ack?.({ error: "Invalid element" });
         const el = await BoardElement.create({
           room: socket.data.roomId, type: payload.type, data: payload.data,
           createdBy: socket.data.user._id,
@@ -115,33 +137,38 @@ module.exports = (io) => {
       } catch (e) { console.error(e.message); ack?.(null); }
     });
 
-    socket.on("element:update", async ({ id, data } = {}) => {
+    socket.on("element:update", async ({ id, data } = {}, ack) => {
       try {
-        if (!canEdit() || !isObj(data)) return;
+        if (!(await verifyMember(["owner", "editor"]))) return ack?.({ error: "Forbidden" });
+        if (!mongoose.isValidObjectId(id) || !isObj(data)) return ack?.({ error: "Invalid element" });
         const el = await BoardElement.findOneAndUpdate(
           { _id: id, room: socket.data.roomId }, { data }, { new: true });
         if (el) socket.to(socket.data.roomId).emit("element:updated", el);
-      } catch (e) { console.error(e.message); }
+        ack?.({ ok: Boolean(el) });
+      } catch (e) { console.error(e.message); ack?.({ error: "Failed" }); }
     });
 
-    socket.on("element:delete", async (id) => {
+    socket.on("element:delete", async (id, ack) => {
       try {
-        if (!canEdit()) return;
-        await BoardElement.deleteOne({ _id: id, room: socket.data.roomId });
-        socket.to(socket.data.roomId).emit("element:deleted", id);
-      } catch (e) { console.error(e.message); }
+        if (!(await verifyMember(["owner", "editor"]))) return ack?.({ error: "Forbidden" });
+        if (!mongoose.isValidObjectId(id)) return ack?.({ error: "Invalid element" });
+        const res = await BoardElement.deleteOne({ _id: id, room: socket.data.roomId });
+        if (res.deletedCount) socket.to(socket.data.roomId).emit("element:deleted", id);
+        ack?.({ ok: Boolean(res.deletedCount) });
+      } catch (e) { console.error(e.message); ack?.({ error: "Failed" }); }
     });
 
     // Cursor position + display name (FR-07): volatile, throttled on the client
     socket.on("cursor:move", ({ x, y } = {}) => {
-      if (socket.data.roomId)
+      if (socket.data.roomId && socket.rooms.has(socket.data.roomId))
         socket.volatile.to(socket.data.roomId).emit("cursor", {
           id: socket.id, name: socket.data.user.name, x, y });
     });
 
     let lastChat = 0;
     socket.on("chat:send", async ({ text } = {}) => {
-      if (!socket.data.roomId || typeof text !== "string") return;
+      if (!socket.data.roomId || !socket.rooms.has(socket.data.roomId) || typeof text !== "string") return;
+      if (!(await verifyMember())) return;
       const roomId = socket.data.roomId;
       const socks = await io.in(roomId).fetchSockets();
       if (socks.length < 2) return;
@@ -158,7 +185,7 @@ module.exports = (io) => {
 
     let lastReact = 0;
     socket.on("reaction:send", ({ kind, emoji } = {}) => {
-      if (!socket.data.roomId) return;
+      if (!socket.data.roomId || !socket.rooms.has(socket.data.roomId)) return;
       if (kind !== "emoji" && kind !== "confetti") return;
       const now = Date.now();
       if (now - lastReact < 200) return;

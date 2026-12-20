@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   Hand, Pencil, Highlighter, Minus, MoveRight, Square, Circle, Type, StickyNote, Eraser,
-  RotateCcw, RotateCw, SlidersHorizontal, ChevronLeft, ChevronRight,
+  RotateCcw, RotateCw, Download, SlidersHorizontal, ChevronLeft, ChevronRight,
   Timer, Smile, Eye, EyeOff, Expand, MessageSquare, Share2, Grid3x3, PartyPopper, HelpCircle,
   MousePointer2, Shapes,
 } from "lucide-react";
@@ -55,7 +55,7 @@ const EMOJIS = ["👍", "❤️", "🎉", "😂", "🔥"];
 const CONFETTI = ["🎉", "✨", "🎊"];
 
 export default function Toolbar({ tool, setTool, color, setColor, size, setSize, dash, setDash, fill, setFill,
-  canEdit, undo, redo, canUndo, canRedo, onReact }) {
+  canEdit, undo, redo, canUndo, canRedo, onExport, onReact }) {
   const [showProps, setShowProps] = useState(false);
   const [menu, setMenu] = useState(null);      // "timer" | "react" | null
   const [seconds, setSeconds] = useState(0);
@@ -328,6 +328,12 @@ export default function Toolbar({ tool, setTool, color, setColor, size, setSize,
           aria-label="Undo" title="Undo (Ctrl+Z)"><RotateCcw size={17} /></button>
         <button className="rb-btn" disabled={!canEdit || !canRedo} onClick={redo}
           aria-label="Redo" title="Redo (Ctrl+Y)"><RotateCw size={17} /></button>
+      </div>
+
+      <div className="rb-corner rb-right">
+        <button className="rb-btn" onClick={onExport} aria-label="Export PNG" title="Export as PNG">
+          <Download size={17} />
+        </button>
       </div>
     </div>
   );

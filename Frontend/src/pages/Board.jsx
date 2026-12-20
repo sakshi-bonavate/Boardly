@@ -3,7 +3,7 @@ import { Link, useParams, useLocation, useNavigate } from "react-router-dom";
 import { io } from "socket.io-client";
 import { api, API } from "../api";
 import { useAuth } from "../AuthContext";
-import { W, H, NOTE_W, NOTE_H, NOTE_COLORS, renderAll, buildBoardSnapshot, colorFor } from "../canvasUtils";
+import { W, H, NOTE_W, NOTE_H, NOTE_COLORS, renderAll, exportPng, buildBoardSnapshot, colorFor } from "../canvasUtils";
 import Toolbar from "../components/Toolbar";
 import Note from "../components/Note";
 import SharePanel from "../components/SharePanel";
@@ -155,6 +155,8 @@ export default function Board() {
   const sentPoints = useRef(0);
   const textRef = useRef(null);
   const latest = useRef({});
+  const roleRef = useRef(null);
+  roleRef.current = role;
   const wrapRef = useRef(null);
   const viewRef = useRef(loadSavedView(id));   // my own zoom/pan, persisted per session
   const boxRef = useRef({ w: 0, h: 0 });
@@ -348,6 +350,20 @@ export default function Board() {
       if (list.length > 1) refreshRoom();
     });
     s.on("room:members", refreshRoom);
+    s.on("room:member_joined", (m) => {
+      refreshRoom();
+      if (roleRef.current === "owner" && m?.name) {
+        const who = m.email ? `${m.name} (${m.email})` : m.name;
+        showToast(`${who} joined as ${m.role}`);
+      }
+    });
+    s.on("room:join_request", (r) => {
+      refreshRoom();
+      if (roleRef.current === "owner" && r?.name) {
+        const who = r.email ? `${r.name} (${r.email})` : r.name;
+        showToast(`${who} requested to join — open Share & members to approve`);
+      }
+    });
 
     s.on("stroke:live", (m) => {
       if (m.end) { delete liveRef.current[m.from]; draw(); return; }
@@ -730,6 +746,8 @@ export default function Board() {
     else setError("A change could not be saved. Check your connection.");
   };
 
+  const doExport = () => exportPng(elementsRef.current, room?.name, theme);
+
   const showToast = (msg) => {
     setToast(msg);
     setTimeout(() => setToast((cur) => (cur === msg ? "" : cur)), 2200);
@@ -785,14 +803,8 @@ export default function Board() {
     reader.readAsText(file);
   };
 
-  const shareBoard = async () => {
-    const url = room?.code ? `${window.location.origin}/join/${room.code}` : window.location.href;
-    if (navigator.share) {
-      try { await navigator.share({ title: room?.name || "Boardly board", url }); setShared(true); return; }
-      catch { /* cancelled or unsupported: fall back to copying */ }
-    }
-    try { await navigator.clipboard.writeText(url); setShared(true); showToast("Share link copied"); }
-    catch { showToast("Could not copy link"); }
+  const shareBoard = () => {
+    setPanel(true);
   };
 
   const embedBoard = async () => {
@@ -877,6 +889,7 @@ export default function Board() {
         dash={dash} setDash={setDash} fill={fill} setFill={setFill}
         canEdit={canEdit} undo={undo} redo={redo}
         canUndo={undoRef.current.length > 0} canRedo={redoRef.current.length > 0}
+        onExport={doExport}
         onReact={(r) => emit("reaction:send", r)} />
 
 
